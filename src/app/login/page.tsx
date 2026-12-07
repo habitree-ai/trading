@@ -27,7 +27,7 @@ export default async function LoginPage({
             {detail ? <span className="mt-1 block text-xs opacity-80">{detail}</span> : null}
           </p>
         ) : null}
-        <LoginForm next={next ?? "/dashboard"} />
+        <LoginForm next={next ?? "/position"} />
       </div>
     </main>
   );

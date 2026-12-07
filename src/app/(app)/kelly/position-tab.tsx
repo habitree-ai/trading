@@ -1,12 +1,13 @@
 import { loadAddContext, type AddContext } from "@/app/(app)/kelly/add-context";
 import { AddPreviewPanel } from "@/app/(app)/kelly/add-preview";
 import { EntryCalcPanel, type EntryCalcProps } from "@/app/(app)/kelly/entry-calc";
+import { AccountStrip, PositionCard, type AccountSummary } from "@/app/(app)/kelly/position-summary";
 import { SyncAction } from "@/app/(app)/trades/okx-sync-button";
 import { StatTile } from "@/components/stat-tile";
 import { SIDE_LABEL, type Book, type Trade } from "@/lib/domain";
 import { DASH, dateTime, num, pnlClass, price, signed } from "@/lib/format";
 import { closedLimitTrades, STREAK_RULES, streakStatus } from "@/lib/loss-limits";
-import { isOpenTrade } from "@/lib/metrics";
+import { dayKey, deriveTrades, isOpenTrade } from "@/lib/metrics";
 import { firstEntry } from "@/lib/mer-report";
 import { stageChange, stopOutcome } from "@/lib/position-flow-text";
 import { lastPrice } from "@/lib/okx-live";
@@ -49,6 +50,7 @@ async function load(book: Book): Promise<{
   calc: EntryCalcProps | null;
   lastSyncMs: number | null;
   addCtx: AddContext | null;
+  account: AccountSummary;
 }> {
   const linked = Boolean(book.exchange_account_id);
   const [trades, rHistory, balance, lastSync] = await Promise.all([
@@ -131,6 +133,21 @@ async function load(book: Book): Promise<{
     }),
   );
   const kept = views.filter((v): v is PositionView => v !== null);
+  // 맨 위 계좌 칸(REQ-0111) — 오늘 = 표시 시간대의 오늘, 청산 거래의 실현손익(수수료 포함)만.
+  const today = dayKey(new Date(nowMs).toISOString());
+  const closedToday = deriveTrades(book, trades).filter(
+    (d) => d.result !== "open" && d.trade.exit_at !== null && dayKey(d.trade.exit_at) === today,
+  );
+  const account: AccountSummary = {
+    equity: balance?.equity ?? null,
+    unrealized: balance?.unrealized_pnl ?? null,
+    snapshotAt: balance ? at(Date.parse(balance.at)) : null,
+    todayNet: closedToday.reduce((a, d) => a + d.net, 0),
+    todayCount: closedToday.length,
+    rBase: rNow,
+    streakNote: calc?.streakNote ?? null,
+    baseCurrency: book.base_currency,
+  };
   // 추가 진입 체크리스트 재료 — 보유가 있을 때만 읽는다(임계점 수집은 외부 API 여러 번).
   const addCtx =
     kept.length > 0 ? await loadAddContext(book, trades, kept.map((v) => v.trade.symbol), nowMs) : null;
@@ -140,6 +157,7 @@ async function load(book: Book): Promise<{
     calc,
     lastSyncMs: lastSync ? Date.parse(lastSync.started_at) : null,
     addCtx,
+    account,
   };
 }
 
@@ -150,7 +168,7 @@ async function load(book: Book): Promise<{
  * 「현재」 열만 화면을 여는 순간의 공개 시세로 다시 계산한다.
  */
 export async function PositionTab({ book }: { book: Book }) {
-  const { views, nowMs, calc, lastSyncMs, addCtx } = await load(book);
+  const { views, nowMs, calc, lastSyncMs, addCtx, account } = await load(book);
   const linked = Boolean(book.exchange_account_id);
   const syncStale = lastSyncMs === null || nowMs - lastSyncMs > AUTO_SYNC_AFTER_MS;
   // 화면을 열 때 OKX 를 읽는다 — 옮긴 손절이 「손절 이동」 단계와 「현재」 열에 들어오게(REQ-0099).
@@ -164,16 +182,18 @@ export async function PositionTab({ book }: { book: Book }) {
       <SyncAction linked={linked} auto={syncStale} />
     </div>
   );
+  // 진입 계산기는 맨 아래 — 맨 위는 지금 상태를 읽는 자리다(REQ-0111).
   const calcPanel = calc ? <EntryCalcPanel {...calc} /> : null;
 
   if (views.length === 0) {
     return (
-      <div className="space-y-5">
-        {syncBar}
-        {calcPanel}
-        <p className="rounded-xl border border-dashed border-border p-10 text-center text-sm text-dim">
+      <div className="space-y-4 sm:space-y-5">
+        <AccountStrip a={account} />
+        <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-dim sm:p-10">
           보유 중인 포지션이 없습니다. 진입한 뒤 동기화하면 이곳에 단계별 흐름이 쌓입니다.
         </p>
+        {syncBar}
+        {calcPanel}
       </div>
     );
   }
@@ -186,45 +206,62 @@ export async function PositionTab({ book }: { book: Book }) {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
+      {/* 한눈 대시보드 — 포지션 카드(단계 표 「현재」 열과 같은 값) + 계좌 요약 */}
+      <div className="grid gap-2 sm:gap-3 lg:grid-cols-2">
+        <div className="grid content-start gap-2 sm:gap-3">
+          {views.map((v) => (
+            <PositionCard
+              key={v.trade.id}
+              trade={v.trade}
+              now={v.flow.stages[v.flow.stages.length - 1]}
+              rBase={v.rBase}
+              livePrice={v.livePrice}
+              baseCurrency={book.base_currency}
+            />
+          ))}
+        </div>
+        <AccountStrip a={account} />
+      </div>
       {syncBar}
-      {calcPanel}
-      <section className="rounded-xl border border-border bg-surface p-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-sm font-medium">
-            보유 전체 <span className="font-normal text-dim">— {views.length}개 포지션의 합, 지금 기준</span>
-          </h2>
-          <span className="text-xs text-dim">
-            {book.name} · {at(nowMs)}
-          </span>
-        </div>
-        <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatTile
-            label="CR · 지금 남은 위험"
-            value={rText(sum((s) => s.cr))}
-            valueClass={(sum((s) => s.cr) ?? 0) > 1 ? "text-loss" : ""}
-            sub={`잠긴 R ${rText(sum((s) => s.lockedR))}`}
-            verdict={
-              (sum((s) => s.cr) ?? 0) > 1
-                ? { tone: "bad", text: "1R 초과 — 지금 손절되면 처음 정한 위험보다 더 잃습니다." }
-                : undefined
-            }
-          />
-          <StatTile label="E · 포지션 크기" value={plain(sum((s) => s.e))} sub="1E = 기준 R 위험으로 진입한 수량" />
-          <StatTile
-            label="미실현"
-            value={rText(sum((s) => s.unrealizedR))}
-            valueClass={pnlClass(sum((s) => s.unrealizedR))}
-            sub="현재가 기준, 가격만"
-          />
-          <StatTile
-            label="누적 확정"
-            value={rText(sum((s) => s.realizedR))}
-            valueClass={pnlClass(sum((s) => s.realizedR))}
-            sub="부분 청산 가격손익, 수수료 전"
-          />
-        </div>
-      </section>
+      {views.length > 1 ? (
+        <section className="rounded-xl border border-border bg-surface p-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-sm font-medium">
+              보유 전체 <span className="font-normal text-dim">— {views.length}개 포지션의 합, 지금 기준</span>
+            </h2>
+            <span className="text-xs text-dim">
+              {book.name} · {at(nowMs)}
+            </span>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <StatTile
+              label="CR · 지금 남은 위험"
+              value={rText(sum((s) => s.cr))}
+              valueClass={(sum((s) => s.cr) ?? 0) > 1 ? "text-loss" : ""}
+              sub={`잠긴 R ${rText(sum((s) => s.lockedR))}`}
+              verdict={
+                (sum((s) => s.cr) ?? 0) > 1
+                  ? { tone: "bad", text: "1R 초과 — 지금 손절되면 처음 정한 위험보다 더 잃습니다." }
+                  : undefined
+              }
+            />
+            <StatTile label="E · 포지션 크기" value={plain(sum((s) => s.e))} sub="1E = 기준 R 위험으로 진입한 수량" />
+            <StatTile
+              label="미실현"
+              value={rText(sum((s) => s.unrealizedR))}
+              valueClass={pnlClass(sum((s) => s.unrealizedR))}
+              sub="현재가 기준, 가격만"
+            />
+            <StatTile
+              label="누적 확정"
+              value={rText(sum((s) => s.realizedR))}
+              valueClass={pnlClass(sum((s) => s.realizedR))}
+              sub="부분 청산 가격손익, 수수료 전"
+            />
+          </div>
+        </section>
+      ) : null}
 
       {views.map((v) => (
         <PositionFlow key={v.trade.id} view={v} addCtx={addCtx} />
@@ -237,14 +274,14 @@ export async function PositionTab({ book }: { book: Book }) {
         되돌린 손절은 보이지 않습니다. 손절을 수량별로 나눠 걸었으면 손절 칸은 수량 가중 평균입니다 — CR 은 손절별로
         더한 값과 같습니다.
       </p>
+      {calcPanel}
     </div>
   );
 }
 
 /** 단계 한 열의 폭(px) — 가격 그림이 표의 열과 같은 눈금이어야 옆으로 읽힌다. */
 const COL = 112;
-/** 행 이름 열의 폭(px) */
-const LABEL_COL = 152;
+// 행 이름 열의 폭은 표의 `--lc` — 폰 96px·그 위 152px(REQ-0111). 폰에서 152px 면 단계 칸이 한 개 반만 보인다.
 const EPS = 1e-9;
 
 const crClass = (s: Stage) =>
@@ -304,7 +341,7 @@ function PositionFlow({ view, addCtx }: { view: PositionView; addCtx: AddContext
   ];
 
   return (
-    <section className="rounded-xl border border-border bg-surface p-4">
+    <section id={`flow-${trade.id}`} className="scroll-mt-20 rounded-xl border border-border bg-surface p-3 sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-base font-semibold">
           <span>
@@ -354,9 +391,12 @@ function PositionFlow({ view, addCtx }: { view: PositionView; addCtx: AddContext
 
       <p className="mt-3 text-xs text-dim">왼쪽부터 시간순으로 단계가 쌓이고, 맨 오른쪽 「현재」 열이 지금 상태입니다.</p>
       <div className="mt-1.5 overflow-x-auto">
-        <table className="table-fixed text-sm" style={{ width: LABEL_COL + stages.length * COL }}>
+        <table
+          className="table-fixed text-sm [--lc:96px] sm:[--lc:152px]"
+          style={{ width: `calc(var(--lc) + ${stages.length * COL}px)` }}
+        >
           <colgroup>
-            <col style={{ width: LABEL_COL }} />
+            <col style={{ width: "var(--lc)" }} />
             {stages.map((s, i) => (
               <col key={`${s.kind}-${s.atMs}-${i}`} style={{ width: COL }} />
             ))}

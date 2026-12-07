@@ -23,6 +23,11 @@ describe('현재 포지션 화면 (REQ-0107)', () => {
     expect(isLinkActive(pathOf(link.href), link.href, manual)).toBe(true);
   });
 
+  it('수동매매 영역을 누르면 현재 포지션이 먼저 열리고, 메뉴 맨 위도 현재 포지션이다 (REQ-0111)', () => {
+    expect(manual.home).toBe('/position');
+    expect(manual.links[0].href).toBe('/position');
+  });
+
   it('과거데이터 분석은 그대로 차트·자료 영역이다', () => {
     expect(areaOf('/kelly')).toBe('lab');
   });

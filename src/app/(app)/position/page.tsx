@@ -13,10 +13,13 @@ export default async function PositionPage() {
   if (!book) return <EmptyBook />;
 
   return (
-    <div className="space-y-5">
-      <header>
+    <div className="space-y-4 sm:space-y-5">
+      <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h1 className="text-xl font-semibold tracking-tight">현재 포지션</h1>
-        <p className="mt-1 text-sm text-dim">{book.name} · 보유 포지션의 단계별 R·E·CR 흐름과 진입 계산기</p>
+        <p className="text-sm text-dim">
+          {book.name}
+          <span className="hidden sm:inline"> · 지금 상태 → 단계별 R·E·CR 흐름 → 진입 계산기</span>
+        </p>
       </header>
       <PositionTab book={book} />
     </div>

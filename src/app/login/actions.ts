@@ -25,8 +25,8 @@ export async function signInWithGoogle(
   _prev: AuthState,
   formData: FormData,
 ): Promise<AuthState> {
-  const next = String(formData.get("next") ?? "/dashboard");
-  const safeNext = next.startsWith("/") ? next : "/dashboard";
+  const next = String(formData.get("next") ?? "/position");
+  const safeNext = next.startsWith("/") ? next : "/position";
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithOAuth({

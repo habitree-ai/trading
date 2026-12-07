@@ -69,7 +69,7 @@ export async function updateSession(request: NextRequest) {
 
   if (user && allowed && pathname === '/login') {
     const url = request.nextUrl.clone();
-    url.pathname = '/dashboard';
+    url.pathname = '/position';
     url.search = '';
     return NextResponse.redirect(url);
   }

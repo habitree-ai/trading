@@ -44,13 +44,14 @@ export const AREAS: Area[] = [
     tagline: "내가 낸 주문 — 기록과 복기",
     icon: "✋",
     tone: "accent",
-    home: "/dashboard",
+    // 앱을 열면 가장 먼저 보는 화면 — 지금 들고 있는 것과 계좌 상태(REQ-0111).
+    home: "/position",
     usesBook: true,
     links: [
+      // 과거데이터 분석의 탭이었다 — 활성 북의 지금 데이터라 이 영역의 화면으로 옮겼다(REQ-0107).
+      { href: "/position", label: "현재 포지션", icon: "🧭", hint: "지금 상태 한눈에 · 단계별 R·E·CR · 진입 계산기" },
       { href: "/dashboard", label: "대시보드", icon: "📊", hint: "자금·성과·리스크 한 장" },
       { href: "/flat", label: "무포지션", icon: "⏸️", hint: "내가 넣는 중립 기어" },
-      // 과거데이터 분석의 탭이었다 — 활성 북의 지금 데이터라 이 영역의 화면으로 옮겼다(REQ-0107).
-      { href: "/position", label: "현재 포지션", icon: "🧭", hint: "단계별 R·E·CR · 진입 계산기" },
       { href: "/trades", label: "거래 목록", icon: "📒", hint: "전 거래와 차트" },
       { href: "/notes", label: "매매 노트", icon: "📝", hint: "근거·복기·기록을 한 화면에서 보고 고치기" },
       { href: "/trades/new", label: "기록 추가", icon: "➕", hint: "포지션 기록(진입·추가 진입·변경·메모) · 일반 기록" },
