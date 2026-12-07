@@ -2,6 +2,7 @@ import { loadAddContext, type AddContext } from "@/app/(app)/kelly/add-context";
 import { AddPreviewPanel } from "@/app/(app)/kelly/add-preview";
 import { EntryCalcPanel, type EntryCalcProps } from "@/app/(app)/kelly/entry-calc";
 import { AccountStrip, PositionCard, type AccountSummary } from "@/app/(app)/kelly/position-summary";
+import { PriceFlowHero } from "@/app/(app)/kelly/price-flow-hero";
 import { SyncAction } from "@/app/(app)/trades/okx-sync-button";
 import { StatTile } from "@/components/stat-tile";
 import { SIDE_LABEL, type Book, type Trade } from "@/lib/domain";
@@ -207,6 +208,10 @@ export async function PositionTab({ book }: { book: Book }) {
 
   return (
     <div className="space-y-4 sm:space-y-5">
+      {/* 맨 위 — 포지션마다 가격 흐름 한 장, 화면 폭에 맞춤(REQ-0113) */}
+      {views.map((v) => (
+        <PriceFlowHero key={`hero-${v.trade.id}`} trade={v.trade} stages={v.flow.stages} livePrice={v.livePrice} />
+      ))}
       {/* 한눈 대시보드 — 포지션 카드(단계 표 「현재」 열과 같은 값) + 계좌 요약 */}
       <div className="grid gap-2 sm:gap-3 lg:grid-cols-2">
         <div className="grid content-start gap-2 sm:gap-3">
