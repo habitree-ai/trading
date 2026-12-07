@@ -574,6 +574,23 @@ describe("stopTargetOf — 거래소에 걸려 있던 손절·익절", () => {
     });
   });
 
+  /*
+   * 2026-12-07 ONDO 롱 재현 — 첫 진입(01:20, 부착 손절 0.218) 뒤 추가 진입(09:10, 부착 손절 0.23).
+   * 체결 이력은 최신이 먼저라 진입 주문번호도 [추가, 첫 진입] 순으로 온다. 최초 손절이 0.23 으로 잡혀
+   * 롱인데 손절이 첫 진입가(0.2297) 위 → R 0·1E 없음이 됐다(REQ-0112).
+   */
+  it("진입 주문이 여럿이면 주문번호 순서와 상관없이 가장 먼저 낸 주문의 부착 손절이 처음 값이다", () => {
+    const span = spanOfClosed(position());
+    const orders = new Map([
+      ["ORD-ADD", order({ ordId: "ORD-ADD", cTime: "1796634611462", attachAlgoOrds: [{ slTriggerPx: "0.23", tpTriggerPx: "" }] })],
+      ["ORD-1ST", order({ ordId: "ORD-1ST", cTime: "1796606410297", attachAlgoOrds: [{ slTriggerPx: "0.218", tpTriggerPx: "" }] })],
+    ]);
+
+    const target = stopTargetOf({ span, entryOrdIds: ["ORD-ADD", "ORD-1ST"], orders, algos: [], siblings: [span] });
+    expect(target.okx_stop_first).toBe(0.218);
+    expect(target.okx_stop_price).toBe(0.23);
+  });
+
   it("부착이 없으면 알고 주문을 시각으로 되짚는다", () => {
     const pos = position({ posSide: "long" });
     const span = spanOfClosed(pos);

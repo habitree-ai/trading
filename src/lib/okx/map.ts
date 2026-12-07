@@ -514,9 +514,13 @@ function fromAttached(
   orders: ReadonlyMap<string, OkxOrder>,
 ): StopTarget | null {
   const pairs: TriggerPair[] = [];
-  for (const ordId of entryOrdIds) {
-    const order = orders.get(ordId);
-    if (!order) continue;
+  // `pickLatest` 는 시각 오름차순을 받는다. 주문번호는 체결 이력 순서(최신 먼저)로 오므로 낸 시각으로 다시 줄 세운다 —
+  // 그대로 두면 추가 진입의 손절이 최초 손절로 잡힌다(REQ-0112).
+  const entryOrders = entryOrdIds
+    .map((ordId) => orders.get(ordId))
+    .filter((o): o is OkxOrder => o !== undefined)
+    .sort((a, b) => Number(a.cTime) - Number(b.cTime));
+  for (const order of entryOrders) {
     pairs.push(...order.attachAlgoOrds.filter(hasTrigger));
     if (hasTrigger(order)) pairs.push(order);
   }
