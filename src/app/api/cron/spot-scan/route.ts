@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 
 import { rsi } from "@/lib/indicators";
-import { sendDiscordFallback, sendKakaoToMe } from "@/lib/kakao";
 import { CRASH_RULE, STABLE_SYMBOLS, evaluateCrash, medianDailyTurnover } from "@/lib/spot-signals";
 import { createServiceClient } from "@/lib/supabase/service";
 import { fetchDayCandles, fetchKrwMarkets, fetchMinuteCandles, pacedMap } from "@/lib/upbit";
@@ -11,7 +10,8 @@ import type { Database } from "@/lib/supabase/database.types";
  * 현물신호 스캔 — 매시 1H 봉 마감 후 n8n 이 호출한다 (REQ-0023).
  *
  * 업비트 KRW 전 종목(유의·주의·스테이블 제외)의 방금 확정된 1H 봉을 채택 규칙
- * (crash × T1 — 게이트 2026-08-31)으로 판정하고, 새 신호만 저장·카톡 발송한다.
+ * (crash × T1 — 게이트 2026-08-31)으로 판정하고, 새 신호만 저장한다. 발송은 하지 않는다 —
+ * 실측·재검정(REQ-0115)에서 유의성이 기각돼 카톡 알람을 걷어냈다(REQ-0116).
  * 판정 산식은 백테스트(scripts/backtest/spot-signal2.mjs)와 동치여야 하며,
  * 그 정본은 src/lib/spot-signals.ts 한 곳이다.
  *
@@ -40,15 +40,6 @@ function bad(status: number, body: Record<string, unknown>) {
   return NextResponse.json(body, { status });
 }
 
-/** 알람 링크 — 프로덕션은 Vercel SSO 보호가 걸려 있어 우회 쿠키 파라미터를 붙인다. */
-function buildLink(): string {
-  const base = process.env.SPOT_APP_URL ?? "https://trading-habitree-ai.vercel.app";
-  const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
-  const path = `${base}/system/spot`;
-  if (!bypass) return path;
-  return `${path}?x-vercel-protection-bypass=${bypass}&x-vercel-set-bypass-cookie=true`;
-}
-
 export async function POST(request: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
@@ -70,7 +61,6 @@ export async function POST(request: Request) {
   let scanned = 0;
   let hits: Hit[] = [];
   let insertedCount = 0;
-  let notifyStatus: string = "none";
   let scanError: string | null = null;
 
   try {
@@ -129,31 +119,9 @@ export async function POST(request: Request) {
       const { data: inserted, error: insertError } = await supabase
         .from("spot_signals")
         .upsert(rows, { onConflict: "user_id,market,signal,bar_ts", ignoreDuplicates: true })
-        .select("id, market");
+        .select("id");
       if (insertError) throw new Error(`신호 저장 실패: ${insertError.message}`);
       insertedCount = inserted?.length ?? 0;
-
-      // 5) 발송 — 새로 저장된 신호가 있을 때만, 스캔당 묶음 1건.
-      if (insertedCount > 0) {
-        const lines = hits
-          .filter((h) => inserted?.some((r) => r.market === h.market))
-          .map((h) => `${h.market.slice(4)} ${h.drop72Pct.toFixed(1)}% · 량 ${h.volumeMult.toFixed(1)}배`);
-        const text = `[현물신호 ${insertedCount}건 · 급락 반전]\n${lines.slice(0, 8).join("\n")}${
-          lines.length > 8 ? `\n… 외 ${lines.length - 8}건` : ""
-        }`;
-        const sent = await sendKakaoToMe(supabase, userId, text, buildLink());
-        if (sent.ok) {
-          notifyStatus = "sent";
-          const ids = (inserted ?? []).map((r) => r.id);
-          await supabase
-            .from("spot_signals")
-            .update({ notified_at: new Date().toISOString() })
-            .in("id", ids);
-        } else {
-          const backedUp = await sendDiscordFallback(`⚠ 카톡 발송 실패(${sent.detail})\n${text}`);
-          notifyStatus = `failed:${sent.detail}${backedUp ? " (discord 백업됨)" : ""}`;
-        }
-      }
     }
 
     return NextResponse.json({
@@ -164,7 +132,6 @@ export async function POST(request: Request) {
       cooling: cooling.size,
       signals: hits,
       inserted: insertedCount,
-      notify: notifyStatus,
     });
   } catch (cause) {
     scanError = cause instanceof Error ? cause.message : String(cause);
@@ -179,7 +146,7 @@ export async function POST(request: Request) {
         signals_found: insertedCount,
         duration_ms: Date.now() - started,
         error: scanError,
-        notify_status: notifyStatus,
+        notify_status: "none",
       });
     }
   }

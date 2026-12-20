@@ -6,7 +6,7 @@ import { DASH, dateTime, num } from "@/lib/format";
 import { readSpotSignal } from "@/lib/spot";
 import { ADOPTED_STATS, CRASH_RULE } from "@/lib/spot-signals";
 
-/** 현물신호 상세 — 발생 근거·차트·채택 통계. 카톡 알람 링크가 도착하는 곳이다. */
+/** 현물신호 상세 — 발생 근거·차트·채택 통계. */
 
 export default async function SpotSignalDetailPage({
   params,
