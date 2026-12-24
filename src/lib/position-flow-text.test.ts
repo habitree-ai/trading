@@ -16,6 +16,8 @@ const base: Stage = {
   lockedR: 0,
   unrealizedR: 0,
   realizedR: 0,
+  feeR: 0,
+  realizedNetR: 0,
   riskUp: false,
 };
 const st = (over: Partial<Stage>): Stage => ({ ...base, ...over });

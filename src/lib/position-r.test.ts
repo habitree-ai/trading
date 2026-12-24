@@ -291,3 +291,31 @@ describe('sameSnapshot — 동기화가 새 줄을 남길지', () => {
     expect(sameSnapshot(base, { ...base, stopPx: null })).toBe(false);
   });
 });
+
+describe('누적 수수료 (REQ-0118) — 기준 R 10, 롱 100 → 손절 90, 1개', () => {
+  const flow = buildFlow({
+    side: 'long',
+    rBase: 10,
+    stop0: 90,
+    fills: [
+      { atMs: 0, role: 'open', price: 100, qty: 1, feeUsd: 0.5 },
+      { atMs: 1_000, role: 'open', price: 100, qty: 1, feeUsd: 0.5 }, // 60초 안 — 한 단계로 묶인다
+      { atMs: H, role: 'close', price: 120, qty: 1, feeUsd: 1 },
+    ],
+    snapshots: [],
+  });
+  it('묶인 체결의 수수료는 더한다 — 진입 단계 0.1R', () => {
+    expect(flow.stages).toHaveLength(2);
+    close(flow.stages[0].feeR, 0.1);
+    close(flow.stages[0].realizedNetR, -0.1);
+  });
+  it('부분 청산 뒤 — 누적 확정 2R, 수수료 0.2R, 빼면 1.8R', () => {
+    close(flow.stages[1].realizedR, 2);
+    close(flow.stages[1].feeR, 0.2);
+    close(flow.stages[1].realizedNetR, 1.8);
+  });
+  it('수수료를 안 주면 0 — 기존 호출과 같다', () => {
+    const f = buildFlow({ side: 'long', rBase: 10, stop0: 90, snapshots: [], fills: [{ atMs: 0, role: 'open', price: 100, qty: 1 }] });
+    close(f.stages[0].feeR, 0);
+  });
+});

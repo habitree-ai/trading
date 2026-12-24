@@ -24,6 +24,8 @@ export interface FlowFill {
   price: number;
   /** 코인 수량 */
   qty: number;
+  /** 이 체결의 수수료(USDT, 낸 금액 = 양수). 모르면 생략 */
+  feeUsd?: number;
 }
 
 export interface FlowSnapshot {
@@ -66,6 +68,10 @@ export interface Stage {
   lockedR: Maybe;
   unrealizedR: Maybe;
   realizedR: number;
+  /** 그 단계까지 낸 체결 수수료 누적 ÷ 기준 R (비용 = 양수). 펀딩은 체결 단위가 아니라 넣지 않는다(REQ-0118) */
+  feeR: number;
+  /** 누적 확정 − 누적 수수료 */
+  realizedNetR: number;
   /** 이 단계에서 CR 이 진입 때보다 커졌나(위험 증가) */
   riskUp: boolean;
 }
@@ -103,7 +109,12 @@ export function mergeFills(fills: readonly FlowFill[]): FlowFill[] {
     const last = out[out.length - 1];
     if (last && last.role === f.role && f.atMs - last.atMs <= MERGE_MS) {
       const qty = last.qty + f.qty;
-      out[out.length - 1] = { ...last, price: (last.price * last.qty + f.price * f.qty) / qty, qty };
+      out[out.length - 1] = {
+        ...last,
+        price: (last.price * last.qty + f.price * f.qty) / qty,
+        qty,
+        feeUsd: (last.feeUsd ?? 0) + (f.feeUsd ?? 0),
+      };
     } else {
       out.push({ ...f });
     }
@@ -127,6 +138,7 @@ export function buildFlow(input: FlowInput): Flow {
   let avg = 0;
   let stop: Maybe = stop0;
   let realizedUsd = 0;
+  let feeUsd = 0;
   let rFixed: Maybe = null;
   let cr0: Maybe = null;
   const stages: Stage[] = [];
@@ -151,6 +163,8 @@ export function buildFlow(input: FlowInput): Flow {
       lockedR: crRaw === null ? null : Math.max(0, -crRaw),
       unrealizedR: price === null || qty <= EPS ? (qty <= EPS ? 0 : null) : (dir * (price - avg) * qty) / rBase,
       realizedR: realizedUsd / rBase,
+      feeR: feeUsd / rBase,
+      realizedNetR: (realizedUsd - feeUsd) / rBase,
       riskUp: cr !== null && cr0 !== null && cr > cr0 + 1e-6,
     });
   };
@@ -164,6 +178,7 @@ export function buildFlow(input: FlowInput): Flow {
   for (const ev of events) {
     if (ev.fill) {
       const f = ev.fill;
+      feeUsd += f.feeUsd ?? 0;
       if (f.role === 'open') {
         const first = qty <= EPS;
         avg = first ? f.price : (avg * qty + f.price * f.qty) / (qty + f.qty);

@@ -105,6 +105,7 @@ async function load(book: Book): Promise<{
             role: f.role,
             price: f.price,
             qty: (f.amount as number) / f.price,
+            feeUsd: Math.abs(f.fee ?? 0),
           })),
         snapshots: snaps.map((s) => ({
           atMs: Date.parse(s.at),
@@ -264,7 +265,7 @@ export async function PositionTab({ book }: { book: Book }) {
               label="누적 확정"
               value={rText(sum((s) => s.realizedR))}
               valueClass={pnlClass(sum((s) => s.realizedR))}
-              sub="부분 청산 가격손익, 수수료 전"
+              sub={`수수료 −${num(sum((s) => s.feeR) ?? 0, 2)}R → 빼면 ${rText(sum((s) => s.realizedNetR))}`}
             />
           </div>
         </section>
@@ -276,7 +277,8 @@ export async function PositionTab({ book }: { book: Book }) {
 
       <p className="text-xs leading-relaxed text-dim">
         R = 처음 감수한 위험(진입 때 고정) · CR = 지금 손절에 걸리면 잃는 R(0 아래는 잠긴 R) · E = 현재 수량 ÷ 1E 수량 ·
-        미실현·누적 확정은 가격만(책 정의) — 수수료·펀딩은 거래 행의 실현손익에 있습니다. 손절 이동은 동기화 때
+        미실현·누적 확정은 가격만(책 정의) · 누적 수수료 = 그때까지 낸 체결 수수료(진입·추가·청산) · 확정 − 수수료 = 누적
+        확정에서 그 수수료를 뺀 값 — 펀딩은 체결 단위가 아니라 여기 없고 거래 행의 실현손익에 있습니다. 손절 이동은 동기화 때
         기록됩니다(이 화면을 열 때 · 하루 1회 · 수동). 단계 시각은 옮긴 시각이 아니라 동기화 시각이고, 그 사이에 옮겼다
         되돌린 손절은 보이지 않습니다. 손절을 수량별로 나눠 걸었으면 손절 칸은 수량 가중 평균입니다 — CR 은 손절별로
         더한 값과 같습니다.
@@ -331,6 +333,17 @@ function PositionFlow({ view, addCtx }: { view: PositionView; addCtx: AddContext
       label: "누적 확정",
       help: "부분 청산으로 확정된 몫",
       cell: (s) => <span className={pnlClass(s.realizedR)}>{rText(s.realizedR)}</span>,
+      strong: true,
+    },
+    {
+      label: "누적 수수료",
+      help: "그때까지 낸 체결 수수료",
+      cell: (s) => <span className={s.feeR > EPS ? "text-loss" : ""}>{s.feeR > EPS ? `−${num(s.feeR, 2)}R` : rText(0)}</span>,
+    },
+    {
+      label: "확정 − 수수료",
+      help: "누적 확정에서 수수료를 뺀 몫",
+      cell: (s) => <span className={pnlClass(s.realizedNetR)}>{rText(s.realizedNetR)}</span>,
       strong: true,
     },
   ];
