@@ -1,5 +1,6 @@
 import type { StopSource } from "@/lib/domain";
 import { DASH, num, pnlClass, price, signed } from "@/lib/format";
+import { Stop0Form } from "@/app/(app)/trades/[id]/stop0-form";
 import { R_UNMEASURED_LABEL, type TradeR } from "@/lib/r-multiple";
 
 const SOURCE_LABEL: Record<StopSource, string> = {
@@ -14,7 +15,7 @@ const SOURCE_LABEL: Record<StopSource, string> = {
  * R 배수 = 가격R − 비용R. 같은 손익이라도 최초 위험이 크면 R 배수가 작다 — 계좌 기준으로는
  * 기준R 손익(= 순손익 ÷ 진입 때 기준 R)을 본다.
  */
-export function RCard({ r, rBase }: { r: TradeR; rBase: number | null }) {
+export function RCard({ tradeId, r, rBase }: { tradeId: string; r: TradeR; rBase: number | null }) {
   const rows: { label: string; value: string; tone?: string; hint?: string }[] = [
     {
       label: "최초 손절",
@@ -64,6 +65,11 @@ export function RCard({ r, rBase }: { r: TradeR; rBase: number | null }) {
           </div>
         ))}
       </dl>
+      <Stop0Form
+        tradeId={tradeId}
+        current={r.stop0}
+        missing={r.reason === "no_stop" || r.reason === "stop_wrong_side"}
+      />
     </section>
   );
 }

@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { loadAddContext, type AddContext } from "@/app/(app)/kelly/add-context";
 import { AddPreviewPanel } from "@/app/(app)/kelly/add-preview";
 import { EntryCalcPanel, type EntryCalcProps } from "@/app/(app)/kelly/entry-calc";
@@ -370,6 +372,15 @@ function PositionFlow({ view, addCtx }: { view: PositionView; addCtx: AddContext
           </span>
         ))}
       </div>
+      {flow.oneE === null ? (
+        // 최초 손절이 없거나 이익 쪽 — 손절을 동기화 전에 옮기면 생긴다. 비운 채 두지 말고 입력으로 보낸다(REQ-0117).
+        <p className="mt-2 rounded-lg border border-loss/40 px-3 py-1.5 text-xs text-loss">
+          최초 손절 입력 필요 — E·R 을 계산할 수 없습니다.{" "}
+          <Link href={`/trades/${trade.id}`} className="font-medium underline">
+            거래 상세에서 처음 건 손절가 입력
+          </Link>
+        </p>
+      ) : null}
 
       {/* 지금 상태 한 줄 — 표를 읽기 전에 결론부터. */}
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg bg-surface-2 px-3 py-2 text-sm">

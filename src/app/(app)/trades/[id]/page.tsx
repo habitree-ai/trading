@@ -42,7 +42,7 @@ export default async function EditTradePage({ params }: { params: Promise<{ id: 
 
       <ExitPlanCard trade={trade} summary={exits} />
 
-      <RCard r={tradeR(trade, fills)} rBase={trade.r_base_at_entry} />
+      <RCard tradeId={trade.id} r={tradeR(trade, fills)} rBase={trade.r_base_at_entry} />
 
       <LegsCard trade={trade} legs={legs} fills={fills} feeRateNow={rHistory[0]?.fee_rate ?? null} />
     </div>

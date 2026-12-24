@@ -413,3 +413,45 @@ export async function updateTradeTargets(
   revalidatePath("/", "layout");
   return {};
 }
+
+/**
+ * 최초 손절을 사람이 직접 넣는다(REQ-0117) — 손절을 동기화 전에 옮기면 처음 값이 어디에도 남지 않는다.
+ *
+ * 넣은 값은 계획 손절(`plan`)로 저장한다. 첫 진입가 기준 손실 쪽이어야 위험폭이 생기므로 방향을 막는다.
+ */
+export async function updateStopPx0(tradeId: string, raw: string): Promise<TargetsState> {
+  if (!tradeId) return { error: "거래를 찾을 수 없습니다." };
+  const value = parseNumber(raw);
+  if (value === null || value <= 0) return { error: "최초 손절 가격을 0보다 큰 숫자로 입력해 주세요." };
+
+  const { supabase } = await requireUser();
+  const [{ data: trade, error: readError }, { data: fill }] = await Promise.all([
+    supabase.from("trades").select("side, entry_price").eq("id", tradeId).single(),
+    supabase
+      .from("trade_fills")
+      .select("price")
+      .eq("trade_id", tradeId)
+      .eq("role", "open")
+      .gt("price", 0)
+      .order("filled_at", { ascending: true })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+  if (readError) return { error: readError.message };
+  const ref = fill?.price ?? trade.entry_price;
+  if (ref !== null) {
+    const lossSide = trade.side === "long" ? value < ref : value > ref;
+    if (!lossSide) {
+      return { error: `첫 진입가 ${ref} 기준 손실 쪽이어야 합니다 — ${trade.side === "long" ? "롱은 아래" : "숏은 위"}.` };
+    }
+  }
+
+  const { error } = await supabase
+    .from("trades")
+    .update({ stop_px_0: value, stop_px_0_source: "plan" })
+    .eq("id", tradeId);
+  if (error) return { error: error.message };
+
+  revalidatePath("/", "layout");
+  return {};
+}
