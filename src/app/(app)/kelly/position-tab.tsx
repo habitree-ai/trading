@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { loadAddContext, type AddContext } from "@/app/(app)/kelly/add-context";
 import { AddPreviewPanel } from "@/app/(app)/kelly/add-preview";
+import { AtrStopPanel, type AtrStopHolding } from "@/app/(app)/kelly/atr-stop-panel";
 import { EntryCalcPanel, type EntryCalcProps } from "@/app/(app)/kelly/entry-calc";
 import { AccountStrip, PositionCard, type AccountSummary } from "@/app/(app)/kelly/position-summary";
 import { PriceFlowHero } from "@/app/(app)/kelly/price-flow-hero";
@@ -54,6 +55,7 @@ async function load(book: Book): Promise<{
   lastSyncMs: number | null;
   addCtx: AddContext | null;
   account: AccountSummary;
+  atrStop: { holdings: AtrStopHolding[]; symbols: string[]; feeRate: number | null };
 }> {
   const linked = Boolean(book.exchange_account_id);
   const [trades, rHistory, balance, lastSync] = await Promise.all([
@@ -155,6 +157,14 @@ async function load(book: Book): Promise<{
   // 추가 진입 체크리스트 재료 — 보유가 있을 때만 읽는다(임계점 수집은 외부 API 여러 번).
   const addCtx =
     kept.length > 0 ? await loadAddContext(book, trades, kept.map((v) => v.trade.symbol), nowMs) : null;
+  // ATR 손절 기준(REQ-0119) — 보유 종목이 먼저, 그 밖은 최근에 거래한 종목 몇 개.
+  const holdings: AtrStopHolding[] = open.flatMap((t) =>
+    t.entry_price !== null && t.entry_price > 0
+      ? [{ symbol: t.symbol, side: t.side, entry: t.entry_price, stop: t.okx_stop_price ?? t.stop_price }]
+      : [],
+  );
+  const recent = [...trades].sort((a, b) => Date.parse(b.entry_at) - Date.parse(a.entry_at)).map((t) => t.symbol);
+  const symbols = [...new Set(recent)].filter((s) => !holdings.some((h) => h.symbol === s)).slice(0, 5);
   return {
     views: kept,
     nowMs,
@@ -162,6 +172,7 @@ async function load(book: Book): Promise<{
     lastSyncMs: lastSync ? Date.parse(lastSync.started_at) : null,
     addCtx,
     account,
+    atrStop: { holdings, symbols, feeRate: rHistory[0]?.fee_rate ?? null },
   };
 }
 
@@ -172,7 +183,7 @@ async function load(book: Book): Promise<{
  * 「현재」 열만 화면을 여는 순간의 공개 시세로 다시 계산한다.
  */
 export async function PositionTab({ book }: { book: Book }) {
-  const { views, nowMs, calc, lastSyncMs, addCtx, account } = await load(book);
+  const { views, nowMs, calc, lastSyncMs, addCtx, account, atrStop } = await load(book);
   const linked = Boolean(book.exchange_account_id);
   const syncStale = lastSyncMs === null || nowMs - lastSyncMs > AUTO_SYNC_AFTER_MS;
   // 화면을 열 때 OKX 를 읽는다 — 옮긴 손절이 「손절 이동」 단계와 「현재」 열에 들어오게(REQ-0099).
@@ -188,10 +199,13 @@ export async function PositionTab({ book }: { book: Book }) {
   );
   // 진입 계산기는 맨 아래 — 맨 위는 지금 상태를 읽는 자리다(REQ-0111).
   const calcPanel = calc ? <EntryCalcPanel {...calc} /> : null;
+  // 맨 위 — 지금 ATR 로 손절이 어디인가(REQ-0119). 보유가 없어도 종목을 골라 본다.
+  const atrPanel = <AtrStopPanel {...atrStop} />;
 
   if (views.length === 0) {
     return (
       <div className="space-y-4 sm:space-y-5">
+        {atrPanel}
         <AccountStrip a={account} />
         <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-dim sm:p-10">
           보유 중인 포지션이 없습니다. 진입한 뒤 동기화하면 이곳에 단계별 흐름이 쌓입니다.
@@ -211,7 +225,8 @@ export async function PositionTab({ book }: { book: Book }) {
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      {/* 맨 위 — 포지션마다 가격 흐름 한 장, 화면 폭에 맞춤(REQ-0113) */}
+      {atrPanel}
+      {/* 포지션마다 가격 흐름 한 장, 화면 폭에 맞춤(REQ-0113) */}
       {views.map((v) => (
         <PriceFlowHero key={`hero-${v.trade.id}`} trade={v.trade} stages={v.flow.stages} livePrice={v.livePrice} />
       ))}
