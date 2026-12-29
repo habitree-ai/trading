@@ -60,6 +60,7 @@ export const AREAS: Area[] = [
       { href: "/mistakes", label: "오답노트", icon: "❌", hint: "빠른매매·잘못된 매매와 하지 말 것" },
       { href: "/principles", label: "원칙", icon: "📐", hint: "지킴/어김과 그 대가" },
       { href: "/goals", label: "목표", icon: "🎯", hint: "계획 β · 목표 α" },
+      { href: "/patterns", label: "패턴 분석", icon: "🔺", hint: "급락 저점 삼각수렴 — 과거 사례와 이후 경로" },
       { href: "/books", label: "북 관리", icon: "📚", hint: "계좌·기간별 일지" },
     ],
   },
