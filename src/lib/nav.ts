@@ -57,6 +57,7 @@ export const AREAS: Area[] = [
       { href: "/position", label: "현재 포지션", icon: "🧭", hint: "지금 상태 한눈에 · 단계별 R·E·CR · 진입 계산기" },
       { href: "/dashboard", label: "대시보드", icon: "📊", hint: "자금·성과·리스크 한 장" },
       { href: "/trades", label: "거래 목록", icon: "📒", hint: "전 거래와 차트" },
+      { href: "/edge", label: "트레이딩 엣지", icon: "⚖️", hint: "거래별 R 결과와 엣지 한 장" },
       { href: "/notes", label: "매매 노트", icon: "📝", hint: "근거·복기·기록을 한 화면에서 보고 고치기" },
       // 기록 추가(/trades/new)는 메뉴에 없다 — 거래 목록·대시보드의 버튼으로 들어간다(REQ-0121).
       {
