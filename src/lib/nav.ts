@@ -72,7 +72,7 @@ export const AREAS: Area[] = [
           { href: "/goals", label: "목표", icon: "🎯", hint: "계획 β · 목표 α" },
         ],
       },
-      { href: "/patterns", label: "패턴 분석", icon: "🔺", hint: "급락 저점 삼각수렴 — 과거 사례와 이후 경로" },
+      { href: "/patterns", label: "패턴 분석", icon: "🔺", hint: "차트 패턴 12종 — 과거 사례와 가능성" },
       { href: "/books", label: "북 관리", icon: "📚", hint: "계좌·기간별 일지" },
     ],
   },
