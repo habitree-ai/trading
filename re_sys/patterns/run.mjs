@@ -8,22 +8,21 @@
  *   (null.mjs 는 판정의 비교 기준인 귀무 상방 비율을 만든다 — 캔들이 바뀌면 둘 다 다시 돌린다)
  * 테스트: node --test "re_sys/patterns/*.test.mjs"
  * 출력:
- *   src/data/patterns.json            PatternsData (src/lib/patterns.ts). 사례는 1D·4H 만, 집계는 1H 까지.
+ *   src/data/patterns.json            PatternsData (src/lib/patterns.ts). 사례·집계 모두 1D·4H·1H.
  *   public/patterns/candles-{1D,4H}.json   [[t(초), o, h, l, c], ...] — 화면 차트가 사례 구간을 잘라 쓴다.
+ *   public/patterns/candles-1H-{YYYY}.json 1H 는 UTC 연도별로 나눈다(한 파일이면 너무 크다).
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NULL_FILE } from "./null.mjs";
 import { buildCases, summarize } from "./outcome.mjs";
-import { paramsForJson } from "./params.mjs";
+import { paramsForJson, ZZ_KS } from "./params.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..");
 const OUT = join(ROOT, "src", "data", "patterns.json");
 const PUBLIC = join(ROOT, "public", "patterns");
-/** 사례와 캔들을 싣는 시간대 — 1H 는 집계만. */
-const CHART_TFS = new Set(["1D", "4H"]);
 
 const load = (tf) => JSON.parse(readFileSync(join(HERE, "..", "data", `candles-BTC-${tf}.json`), "utf8")).candles;
 const r1 = (x) => Math.round(x * 10) / 10;
@@ -35,6 +34,7 @@ if (!existsSync(NULL_FILE)) {
 const nulls = JSON.parse(readFileSync(NULL_FILE, "utf8"));
 
 const ranges = {};
+const byK = {};
 const summaries = [];
 const cases = [];
 mkdirSync(PUBLIC, { recursive: true });
@@ -49,13 +49,20 @@ for (const tf of ["1D", "4H", "1H"]) {
   const found = buildCases(c, tf);
   ranges[tf] = { from: c[0].t, to: c[c.length - 1].t, bars: c.length };
   summaries.push(...summarize(found, c, tf, nulls[tf].rates));
-  if (CHART_TFS.has(tf)) {
-    cases.push(...found);
-    writeFileSync(
-      join(PUBLIC, `candles-${tf}.json`),
-      JSON.stringify(c.map((k) => [k.t / 1000, r1(k.o), r1(k.h), r1(k.l), r1(k.c)])),
-    );
+  cases.push(...found);
+  const rows = c.map((k) => [k.t / 1000, r1(k.o), r1(k.h), r1(k.l), r1(k.c)]);
+  if (tf === "1H") {
+    const byYear = new Map();
+    for (const row of rows) {
+      const y = new Date(row[0] * 1000).getUTCFullYear();
+      if (!byYear.has(y)) byYear.set(y, []);
+      byYear.get(y).push(row);
+    }
+    for (const [y, part] of byYear) writeFileSync(join(PUBLIC, `candles-1H-${y}.json`), JSON.stringify(part));
+  } else {
+    writeFileSync(join(PUBLIC, `candles-${tf}.json`), JSON.stringify(rows));
   }
+  byK[tf] = ZZ_KS.map((k) => found.filter((e) => e.k === k).length);
 }
 
 mkdirSync(dirname(OUT), { recursive: true });
@@ -70,4 +77,7 @@ for (const s of summaries.filter((x) => x.context === "all")) {
     `${s.pattern.padEnd(20)} ${s.tf.padEnd(3)} ${pad(s.total, 6)} ${pad(s.resolved, 8)} ${pad(s.up, 4)} ${pad(s.down, 5)} ${pad(s.expired, 4)} ${pad(s.open, 4)}  ${pad(s.resolved ? (s.up / s.resolved).toFixed(3) : "-", 7)} ${pad(num(s.rwUp, 3), 6)} ${pad(num(s.nullUp, 3), 6)} ${pad(s.nullN ?? "-", 6)} ${pad(num(s.zUp, 2), 6)}  ${s.verdict}`,
   );
 }
-console.log(`저장 → src/data/patterns.json (${(json.length / 1024).toFixed(0)} KB, 사례 ${cases.length}) · public/patterns/candles-{1D,4H}.json`);
+for (const tf of Object.keys(byK)) {
+  console.log(`[${tf}] 민감도별 사례 — ${ZZ_KS.map((k, i) => `K ${k}: ${byK[tf][i]}`).join(" · ")} · 합 ${byK[tf].reduce((a, b) => a + b, 0)}`);
+}
+console.log(`저장 → src/data/patterns.json (${(Buffer.byteLength(json) / 1024).toFixed(0)} KB, 사례 ${cases.length}) · public/patterns/candles-{1D,4H,1H-연도}.json`);

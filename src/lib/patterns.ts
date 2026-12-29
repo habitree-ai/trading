@@ -58,6 +58,8 @@ export interface PatternCase {
   tDetect: number;
   /** tStart~tDetect 봉 수 */
   bars: number;
+  /** 이 사례를 찾은 전환점 민감도(ATR 배수) — 작을수록 잔물결까지 본 작은 구조 (REQ-0123) */
+  k: number;
   lines: PatternLine[];
   points: PatternPoint[];
   /** 탐지 봉의 종가 */
@@ -114,6 +116,11 @@ export interface PatternSummary {
   upFailed: number;
   downTarget: number;
   downFailed: number;
+  /** 귀무(섞은 봉)에서 상방·하방 돌파 뒤 목표 도달 비율 = target ÷ (target + failed). 모의 표본이 모자라면 null (REQ-0123) */
+  nullUpTarget: number | null;
+  nullDownTarget: number | null;
+  /** 결판 사례의 탐지→돌파 봉 수 중앙값 (REQ-0123) */
+  medianBarsToBreak: number | null;
   /** 패턴 길이 1배 뒤 수익률의 중앙값·양수 비율 */
   fwd1Median: number | null;
   fwd1Positive: number | null;
@@ -132,7 +139,10 @@ export interface PatternsData {
   /** 탐지 규칙의 핵심 상수 — 화면이 「규칙」 칸에 그대로 보여 준다 */
   params: Record<string, number>;
   summaries: PatternSummary[];
-  /** 사례 — 차트를 그리는 시간대(1D·4H)만 싣는다. 1H 는 집계만 */
+  /**
+   * 사례 — 1D·4H·1H 전부 싣는다(REQ-0123).
+   * 캔들: public/patterns/candles-1D.json · candles-4H.json · candles-1H-{YYYY}.json(UTC 연도별, 2.5MB 를 한 번에 받지 않게)
+   */
   cases: PatternCase[];
 }
 

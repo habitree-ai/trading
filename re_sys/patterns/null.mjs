@@ -51,19 +51,22 @@ export function shuffledCandles(c, seed) {
   return out;
 }
 
-/** 섞은 시계열 reps 벌에서 패턴 × 맥락별 결판 수·상방 수. */
+/** 섞은 시계열 reps 벌에서 패턴 × 맥락별 결판 수·상방 수와 돌파 뒤 목표 도달·실패 수. */
 export function nullRates(c, tf, reps, seed) {
   const rates = {};
   for (const p of PATTERNS) {
     rates[p] = {};
-    for (const ctx of CONTEXTS) rates[p][ctx] = { resolved: 0, up: 0 };
+    for (const ctx of CONTEXTS) rates[p][ctx] = { resolved: 0, up: 0, upTarget: 0, upFailed: 0, downTarget: 0, downFailed: 0 };
   }
   for (let r = 0; r < reps; r++) {
     for (const e of buildCases(shuffledCandles(c, seed + r), tf)) {
       if (e.first !== "up" && e.first !== "down") continue;
       for (const ctx of [e.context, "all"]) {
-        rates[e.pattern][ctx].resolved++;
-        if (e.first === "up") rates[e.pattern][ctx].up++;
+        const x = rates[e.pattern][ctx];
+        x.resolved++;
+        if (e.first === "up") x.up++;
+        if (e.after === "target") x[e.first === "up" ? "upTarget" : "downTarget"]++;
+        if (e.after === "failed") x[e.first === "up" ? "upFailed" : "downFailed"]++;
       }
     }
   }
@@ -107,8 +110,10 @@ function main() {
       `${s.pattern.padEnd(20)} ${s.tf.padEnd(3)} ${pad(s.resolved, 8)} ${pad(s.up, 4)}  ${pad(s.resolved ? (s.up / s.resolved).toFixed(3) : "-", 7)}  ${pad(num(s.nullUp, 3), 6)} ${pad(num(s.zUp, 2), 6)}`,
     );
   }
-  const zs = check.map((s) => s.zUp).filter((z) => z !== null);
-  console.log(`z 가 난 ${zs.length}묶음 가운데 |z| ≥ 2 는 ${zs.filter((z) => Math.abs(z) >= 2).length}개`);
+  const withZ = check.filter((s) => s.zUp !== null);
+  const big = withZ.filter((s) => s.resolved >= P.VERDICT_MIN_RESOLVED);
+  const over = (a) => a.filter((s) => Math.abs(s.zUp) >= P.VERDICT_Z).length;
+  console.log(`z 가 난 ${withZ.length}묶음 가운데 |z| ≥ 2 는 ${over(withZ)}개 · 결판 30 이상 ${big.length}묶음 가운데 ${over(big)}개`);
   console.log("저장 → re_sys/patterns/null-rates.json");
 }
 

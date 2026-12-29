@@ -3,19 +3,22 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { detectAll, EXPECTED, PATTERNS } from "./detect.mjs";
+import { dedupeAcrossK, detectAll, detectAtK, EXPECTED, PATTERNS } from "./detect.mjs";
 import { nullRates, shuffledCandles } from "./null.mjs";
 import { buildCases, resolve, summarize, verdictOf } from "./outcome.mjs";
-import { P } from "./params.mjs";
+import { P, ZZ_KS } from "./params.mjs";
 import { atrSeries, zigzag } from "./pivots.mjs";
+import { detectShape } from "./shapes.mjs";
 import { fromWaypoints, IDEAL, randomWalk, rng } from "./synth.mjs";
+
+const K = P.ZZ_K_MID;
 
 // ── 전환점 ──
 
 test("지그재그: 고점·저점이 번갈아 나오고 확정 봉은 극값 봉 뒤다", () => {
   const c = randomWalk(3000, { seed: 3 });
   const atr = atrSeries(c, P.ATR_LEN);
-  const pv = zigzag(c, atr, P.ZZ_K);
+  const pv = zigzag(c, atr, K);
   assert.ok(pv.length > 20);
   for (let k = 0; k < pv.length; k++) {
     assert.ok(pv[k].ci > pv[k].i, "확정 봉이 극값 봉보다 뒤");
@@ -26,16 +29,16 @@ test("지그재그: 고점·저점이 번갈아 나오고 확정 봉은 극값 �
     }
     // 극값에서 확정 봉까지 k·ATR 이상 되돌렸다
     const back = pv[k].kind === "high" ? pv[k].p - c[pv[k].ci].l : c[pv[k].ci].h - pv[k].p;
-    assert.ok(back >= P.ZZ_K * atr[pv[k].ci] - 1e-9);
+    assert.ok(back >= K * atr[pv[k].ci] - 1e-9);
   }
 });
 
 test("지그재그: 확정 봉 뒤의 캔들을 바꿔도 이미 확정된 전환점은 같다", () => {
   const c = randomWalk(2000, { seed: 5 });
-  const pv = zigzag(c, atrSeries(c, P.ATR_LEN), P.ZZ_K);
+  const pv = zigzag(c, atrSeries(c, P.ATR_LEN), K);
   const cut = pv[Math.floor(pv.length / 2)].ci;
   const head = c.slice(0, cut + 1);
-  const pvHead = zigzag(head, atrSeries(head, P.ATR_LEN), P.ZZ_K);
+  const pvHead = zigzag(head, atrSeries(head, P.ATR_LEN), K);
   assert.deepEqual(pvHead, pv.filter((x) => x.ci <= cut));
 });
 
@@ -60,22 +63,98 @@ for (const pattern of PATTERNS) {
   });
 }
 
-test("삼각·쐐기·박스는 한 구간에서 하나만 잡힌다", () => {
+// ── 전환점 개수 4~7 ──
+
+/** 이상형을 K 2.5 전환점으로 바꾸고, 마지막 전환점에서 삼각·쐐기·박스 판정을 직접 부른다. */
+function shapeAtEnd(way) {
+  const c = fromWaypoints(way, { seed: 11 });
+  const atr = atrSeries(c, P.ATR_LEN);
+  const pv = zigzag(c, atr, K);
+  return detectShape(pv, pv.length - 1, c, atr);
+}
+
+test("전환점 4개(위 2 + 아래 2) 대칭 삼각이 잡힌다", () => {
+  // 고점 120 → 저점 84 → 고점 112 → 저점 90, 그 앞은 한참 아래에서 올라온다(5번째 점은 선에 안 맞는다)
+  const raw = shapeAtEnd([[0, 40], [30, 120], [40, 84], [50, 112], [60, 90], [64, 97], [80, 97]]);
+  assert.equal(raw?.pattern, "sym-triangle");
+  assert.equal(raw.points.length, 4);
+  assert.deepEqual(raw.points.map((p) => p.kind), ["high", "low", "high", "low"]);
+});
+
+test("전환점 6개(위 3 + 아래 3) 대칭 삼각은 6개를 다 쓴다", () => {
+  // 위 선 기울기 −0.4, 아래 선 +0.4 — 가운데 점도 선 위에 있다
+  const raw = shapeAtEnd([[0, 30], [30, 130], [40, 74], [50, 122], [60, 82], [70, 114], [80, 90], [85, 99], [100, 99]]);
+  assert.equal(raw?.pattern, "sym-triangle");
+  assert.equal(raw.points.length, 6);
+  assert.equal(raw.lines.find((l) => l.role === "upper").i1, raw.points[0].i);
+  assert.equal(raw.lines.find((l) => l.role === "lower").i2, raw.points[5].i);
+});
+
+test("삼각·쐐기·박스는 한 끝 전환점에서 하나만 잡힌다", () => {
   const family = new Set(["sym-triangle", "asc-triangle", "desc-triangle", "rising-wedge", "falling-wedge", "rectangle"]);
-  const cases = detectAll(randomWalk(20000, { seed: 9 })).filter((e) => family.has(e.pattern));
-  const seen = new Set();
-  for (const e of cases) {
-    assert.ok(!seen.has(e.d), "같은 탐지 봉에 두 패턴");
-    seen.add(e.d);
+  const c = randomWalk(20000, { seed: 9 });
+  const atr = atrSeries(c, P.ATR_LEN);
+  for (const k of ZZ_KS) {
+    const seen = new Set();
+    for (const e of detectAtK(c, atr, k).filter((x) => family.has(x.pattern))) {
+      assert.ok(!seen.has(e.d), "같은 탐지 봉에 두 패턴");
+      seen.add(e.d);
+      assert.ok(e.points.length >= P.SHAPE_MIN_PIVOTS && e.points.length <= P.SHAPE_MAX_PIVOTS);
+    }
   }
 });
 
-test("같은 패턴의 사례끼리 구간이 겹치지 않는다", () => {
-  const cases = detectAll(randomWalk(20000, { seed: 9 }));
-  const last = {};
-  for (const e of cases) {
-    if (last[e.pattern] !== undefined) assert.ok(e.s > last[e.pattern]);
-    last[e.pattern] = e.d;
+// ── 중복 제거 ──
+
+test("같은 민감도 안에서는 같은 패턴의 구간이 겹치지 않는다", () => {
+  const c = randomWalk(20000, { seed: 9 });
+  const atr = atrSeries(c, P.ATR_LEN);
+  for (const k of ZZ_KS) {
+    const last = {};
+    for (const e of detectAtK(c, atr, k)) {
+      assert.equal(e.k, k);
+      if (last[e.pattern] !== undefined) assert.ok(e.s > last[e.pattern]);
+      last[e.pattern] = e.d;
+    }
+  }
+});
+
+test("민감도 사이 중복 제거 — 절반 이상 겹치면 먼저 탐지된 것, 동률이면 큰 K", () => {
+  const mk = (id, k, s, d, pattern = "rectangle") => ({ id, k, s, d, pattern });
+  const ids = (list) => dedupeAcrossK(list).map((e) => e.id);
+  // 긴 쪽(100봉)의 60% 가 겹친다 → 늦게 탐지된 b 를 버린다
+  assert.deepEqual(ids([mk("b", 4, 40, 140), mk("a", 1.5, 0, 100)]), ["a"]);
+  // 30% 만 겹친다 → 둘 다
+  assert.deepEqual(ids([mk("a", 1.5, 0, 100), mk("b", 4, 70, 170)]), ["a", "b"]);
+  // 큰 구조 안의 작은 구조 — 긴 쪽 기준 20% → 둘 다
+  assert.deepEqual(ids([mk("a", 1.5, 50, 70), mk("b", 4, 0, 100)]), ["a", "b"]);
+  // 탐지 봉이 같으면 큰 K
+  assert.deepEqual(ids([mk("a", 1.5, 0, 100), mk("b", 4, 10, 100)]), ["b"]);
+  assert.deepEqual(ids([mk("a", 1.5, 80, 100), mk("b", 4, 0, 100)]), ["b"]);
+  // 다른 패턴끼리는 상관없다
+  assert.deepEqual(ids([mk("a", 1.5, 0, 100), mk("b", 4, 10, 110, "sym-triangle")]), ["a", "b"]);
+  // 버려진 사례는 뒤 사례를 막지 못한다: b 는 a 에 밀려 빠지고, c 는 a 와 덜 겹쳐 남는다
+  assert.deepEqual(ids([mk("a", 1.5, 0, 100), mk("b", 2.5, 30, 130), mk("c", 4, 60, 160)]), ["a", "c"]);
+});
+
+test("민감도 셋을 합친 결과 — 세 크기가 다 나오고, 같은 패턴끼리 절반 이상 겹치지 않으며 id 가 겹치지 않는다", () => {
+  const c = randomWalk(20000, { seed: 9 });
+  const cases = detectAll(c);
+  for (const k of ZZ_KS) assert.ok(cases.some((e) => e.k === k), `K ${k} 사례 없음`);
+  const keys = new Set(cases.map((e) => `${e.pattern}:${e.d}`));
+  assert.equal(keys.size, cases.length);
+  for (const p of PATTERNS) {
+    const mine = cases.filter((e) => e.pattern === p);
+    for (let a = 0; a < mine.length; a++) {
+      for (let b = a + 1; b < mine.length; b++) {
+        const x = mine[a];
+        const y = mine[b];
+        const inter = Math.min(x.d, y.d) - Math.max(x.s, y.s);
+        if (inter <= 0) continue;
+        assert.notEqual(x.k, y.k, "같은 K 에서 겹침");
+        assert.ok(inter / Math.max(x.d - x.s, y.d - y.s) < P.CROSS_K_OVERLAP);
+      }
+    }
   }
 });
 
@@ -93,7 +172,7 @@ function assertNoLookahead(c, cs, seed) {
   });
   const again = buildCases(scrambled, cs.tf).find((e) => e.id === cs.id);
   assert.ok(again, `${cs.id} 가 사라졌다`);
-  for (const key of ["tStart", "tDetect", "bars", "lines", "points", "refClose", "upperAtDetect", "lowerAtDetect", "height", "rwUp", "context"]) {
+  for (const key of ["tStart", "tDetect", "bars", "k", "lines", "points", "refClose", "upperAtDetect", "lowerAtDetect", "height", "rwUp", "context"]) {
     assert.deepEqual(again[key], cs[key], `${cs.id} ${key}`);
   }
   // 뒤를 잘라내도 같다
@@ -116,10 +195,13 @@ test("미래 참조 없음 — 무작위 보행 8천 봉의 12종 전 사례", (
   const cases = buildCases(c, "1H");
   assert.ok(cases.length > 30);
   const kinds = new Set();
+  const ks = new Set();
   cases.forEach((cs, k) => {
     kinds.add(cs.pattern);
+    ks.add(cs.k);
     assertNoLookahead(c, cs, 100 + k);
   });
+  assert.equal(ks.size, ZZ_KS.length, "세 민감도의 사례가 다 들어 있다");
   assert.ok(kinds.has("sym-triangle") || kinds.has("asc-triangle") || kinds.has("desc-triangle"));
 });
 
@@ -213,16 +295,23 @@ test("판정 기준은 nullUp — 모의 결판이 모자라면 z 없이 표본 
   const c = randomWalk(50000, { seed: 7 });
   const cases = buildCases(c, "1H");
   const all = (rates) => summarize(cases, c, "1H", rates).find((x) => x.pattern === "double-bottom" && x.context === "all");
-  const blank = { "after-drop": { resolved: 0, up: 0 }, "after-rally": { resolved: 0, up: 0 }, neutral: { resolved: 0, up: 0 } };
+  const zero = { resolved: 0, up: 0, upTarget: 0, upFailed: 0, downTarget: 0, downFailed: 0 };
+  const blank = { "after-drop": zero, "after-rally": zero, neutral: zero };
 
   const none = all(undefined);
   assert.ok(none.resolved >= 30);
   assert.deepEqual([none.nullUp, none.nullN, none.zUp, none.verdict], [null, null, null, "small-sample"]);
 
-  const few = all({ "double-bottom": { ...blank, all: { resolved: P.NULL_MIN_N - 1, up: 50 } } });
+  const few = all({ "double-bottom": { ...blank, all: { ...zero, resolved: P.NULL_MIN_N - 1, up: 50 } } });
   assert.deepEqual([few.nullUp, few.nullN, few.zUp, few.verdict], [null, P.NULL_MIN_N - 1, null, "small-sample"]);
 
-  const ok = all({ "double-bottom": { ...blank, all: { resolved: 1000, up: 100 } } });
+  const ok = all({ "double-bottom": { ...blank, all: { resolved: 1000, up: 100, upTarget: 30, upFailed: 70, downTarget: 50, downFailed: 49 } } });
+  // 돌파 뒤 귀무 목표 도달률 — 분모(목표 + 실패)가 NULL_MIN_N 미만이면 null
+  assert.equal(ok.nullUpTarget, 0.3);
+  assert.equal(ok.nullDownTarget, null);
+  assert.equal(few.nullUpTarget, null);
+  const done = cases.filter((e) => e.pattern === "double-bottom" && e.barsToBreak !== null).map((e) => e.barsToBreak).sort((a, b) => a - b);
+  assert.ok(ok.medianBarsToBreak >= done[0] && ok.medianBarsToBreak <= done.at(-1));
   assert.equal(ok.nullUp, 0.1);
   assert.equal(ok.nullN, 1000);
   const ratio = ok.up / ok.resolved;

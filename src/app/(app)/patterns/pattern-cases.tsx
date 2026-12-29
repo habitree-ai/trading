@@ -21,8 +21,11 @@ const ratio = (a: number, b: number) => (b > 0 ? pct(a / b, 0) : DASH);
 
 const CHART_BUTTON = "rounded border border-border px-2 py-0.5 text-xs text-dim hover:border-accent hover:text-accent";
 
-/** 한 번에 그리는 줄 수 — 4시간 사례는 수백 건이 될 수 있어 나머지는 눌러서 편다. */
-const PAGE = 100;
+/** 한 번에 그리는 줄 수 — 시간대마다 사례가 수백 건이 될 수 있어 나머지는 눌러서 편다. */
+const PAGE = 30;
+
+/** 크기 — 사례를 찾은 전환점 민감도. 옛 스냅샷에는 없다. */
+const sizeLabel = (k: number | undefined) => (typeof k === "number" ? `K ${k}` : DASH);
 
 /**
  * 사례 표 — 「차트」를 누르면 그 줄 아래에 추세선 차트를 편다 (REQ-0122).
@@ -38,11 +41,12 @@ export function PatternCaseList({ cases }: { cases: PatternCase[] }) {
   return (
     <div>
       <div className="scroll-x">
-        <table className="w-full min-w-[48rem] text-sm">
+        <table className="w-full min-w-[52rem] text-sm">
           <thead>
             <tr className="border-b border-border text-xs text-dim">
               <th className="py-1 text-left font-medium">탐지 시각</th>
               <th className="py-1 text-left font-medium">맥락</th>
+              <th className="py-1 text-right font-medium">크기</th>
               <th className="py-1 text-right font-medium">길이</th>
               <th className="py-1 text-right font-medium">경계 안 위치</th>
               <th className="py-1 text-right font-medium">먼저 난 쪽</th>
@@ -60,6 +64,7 @@ export function PatternCaseList({ cases }: { cases: PatternCase[] }) {
                   <tr className="border-b border-border/60">
                     <td className="tnum py-1.5">{dateTime(iso(c.tDetect))}</td>
                     <td className="py-1.5 text-dim">{CONTEXT_LABEL[c.context]}</td>
+                    <td className="tnum py-1.5 text-right text-dim">{sizeLabel(c.k)}</td>
                     <td className="tnum py-1.5 text-right text-dim">{c.bars}봉</td>
                     <td className="tnum py-1.5 text-right text-dim">{pct(c.rwUp, 0)}</td>
                     <td className={`tnum py-1.5 text-right font-medium ${CASE_FIRST_CLASS[c.first]}`}>
@@ -82,7 +87,7 @@ export function PatternCaseList({ cases }: { cases: PatternCase[] }) {
                   </tr>
                   {isOpen ? (
                     <tr className="border-b border-border/60">
-                      <td colSpan={9} className="py-3">
+                      <td colSpan={10} className="py-3">
                         <PatternCaseChart key={c.id} c={c} />
                       </td>
                     </tr>
@@ -117,13 +122,14 @@ export function OpenCaseList({ items }: { items: OpenCaseItem[] }) {
 
   return (
     <div className="scroll-x">
-      <table className="w-full min-w-[60rem] text-sm">
+      <table className="w-full min-w-[64rem] text-sm">
         <thead>
           <tr className="border-b border-border text-xs text-dim">
             <th className="py-1 text-left font-medium">패턴</th>
             <th className="py-1 text-left font-medium">시간대</th>
             <th className="py-1 text-left font-medium">맥락</th>
-            <th className="py-1 text-left font-medium">탐지 시각</th>
+            <th className="py-1 text-right font-medium">크기</th>
+            <th className="py-1 pl-3 text-left font-medium">탐지 시각</th>
             <th className="py-1 text-right font-medium">위 경계</th>
             <th className="py-1 text-right font-medium">아래 경계</th>
             <th className="py-1 text-right font-medium">경계 안 위치</th>
@@ -146,7 +152,8 @@ export function OpenCaseList({ items }: { items: OpenCaseItem[] }) {
                   </td>
                   <td className="py-1.5">{PATTERN_TF_LABEL[c.tf]}</td>
                   <td className="py-1.5 text-dim">{CONTEXT_LABEL[c.context]}</td>
-                  <td className="tnum py-1.5">{dateTime(iso(c.tDetect))}</td>
+                  <td className="tnum py-1.5 text-right text-dim">{sizeLabel(c.k)}</td>
+                  <td className="tnum py-1.5 pl-3">{dateTime(iso(c.tDetect))}</td>
                   <td className="tnum py-1.5 text-right">{num(c.upperAtDetect, 0)}</td>
                   <td className="tnum py-1.5 text-right">{num(c.lowerAtDetect, 0)}</td>
                   <td className="tnum py-1.5 text-right">{pct(c.rwUp, 0)}</td>
@@ -184,7 +191,7 @@ export function OpenCaseList({ items }: { items: OpenCaseItem[] }) {
                 </tr>
                 {isOpen ? (
                   <tr className="border-b border-border/60">
-                    <td colSpan={11} className="py-3">
+                    <td colSpan={12} className="py-3">
                       <PatternCaseChart key={c.id} c={c} />
                     </td>
                   </tr>

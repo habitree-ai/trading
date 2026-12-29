@@ -16,15 +16,17 @@ import {
   type PatternKey,
   type PatternsData,
   type PatternSummary,
-  type PatternTf,
 } from "@/lib/patterns";
 
 const DATA = raw as unknown as PatternsData;
 const iso = (ms: number) => new Date(ms).toISOString();
 
 const CONTEXTS: PatternSummary["context"][] = ["all", "after-drop", "after-rally", "neutral"];
-/** 사례(차트)를 싣는 시간대 — 1시간은 집계만 온다 */
-const CASE_TFS: PatternTf[] = ["1D", "4H"];
+/*
+ * 시간대마다 클라이언트로 내려보내는 사례 수의 상한 — 사례 하나에 선·전환점이 실려 있어
+ * 수백 건이면 props 가 수백 KB 가 된다. 최근 것부터 자른다.
+ */
+const MAX_CASES = 200;
 
 function isPatternKey(key: string): key is PatternKey {
   return (PATTERN_ORDER as string[]).includes(key);
@@ -92,7 +94,7 @@ export default async function PatternDetailPage({ params }: { params: Promise<{ 
         {summaries.length > 0 ? (
           <>
             <div className="scroll-x mt-3">
-              <table className="w-full min-w-[72rem] text-sm">
+              <table className="w-full min-w-[88rem] text-sm">
                 <thead>
                   <tr className="border-b border-border text-xs text-dim">
                     <th className="py-1 text-left font-medium">시간대</th>
@@ -122,14 +124,16 @@ export default async function PatternDetailPage({ params }: { params: Promise<{ 
         )}
       </section>
 
-      {CASE_TFS.map((tf) => {
-        const rows = cases.filter((c) => c.tf === tf);
+      {PATTERN_TFS.map((tf) => {
+        const all = cases.filter((c) => c.tf === tf).sort((a, b) => b.tDetect - a.tDetect);
+        const rows = all.slice(0, MAX_CASES);
         return (
           <section key={tf} className="rounded-xl border border-border bg-surface p-4">
             <h2 className="text-sm font-medium">
               {PATTERN_TF_LABEL[tf]} 사례{" "}
-              <span className="text-dim">{rows.length}건 · 최근순 · 「차트」를 누르면 펼쳐진다</span>
+              <span className="text-dim">{all.length}건 · 최근순 · 「차트」를 누르면 펼쳐진다</span>
             </h2>
+            <p className="mt-1 text-xs text-dim">K = 전환점 민감도(ATR 배수). 작을수록 작은 구조.</p>
             <div className="mt-3">
               {rows.length > 0 ? (
                 <PatternCaseList cases={rows} />
@@ -137,6 +141,11 @@ export default async function PatternDetailPage({ params }: { params: Promise<{ 
                 <p className="text-sm text-dim">이 시간대에서 잡힌 사례가 없습니다.</p>
               )}
             </div>
+            {all.length > rows.length ? (
+              <p className="mt-3 text-xs text-dim">
+                최근 {MAX_CASES}건만 표시 — 전체 {all.length}건은 위 집계 표에 들어 있다.
+              </p>
+            ) : null}
           </section>
         );
       })}
@@ -151,7 +160,7 @@ export default async function PatternDetailPage({ params }: { params: Promise<{ 
             맥락 — 패턴이 시작되기 전의 흐름(하락 뒤·상승 뒤·횡보 중). 같은 모양도 어디서 나왔느냐로 갈라 본다.
           </li>
           <li className="text-dim">
-            갱신 — <code>node re_sys/patterns/run.mjs</code> 를 돌리고 배포해야 바뀐다. 자동으로 갱신되지 않는다.
+            갱신 — <code>node re_sys/fetch.mjs → node re_sys/patterns/null.mjs → node re_sys/patterns/run.mjs</code> 를 돌리고 배포해야 바뀐다. 자동으로 갱신되지 않는다.
           </li>
         </ul>
         <h3 className="mt-4 text-xs font-medium text-dim">규칙 상수 (엔진이 쓴 값 그대로 · 모든 패턴 공통)</h3>

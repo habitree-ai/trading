@@ -18,6 +18,7 @@ export const SUMMARY_HEADS: string[] = [
   "하방 뒤 목표 / 실패",
   "길이만큼 뒤 (중앙)",
   "기준선",
+  "돌파까지",
 ];
 
 export function VerdictBadge({ verdict }: { verdict: PatternSummary["verdict"] }) {
@@ -27,6 +28,23 @@ export function VerdictBadge({ verdict }: { verdict: PatternSummary["verdict"] }
     >
       {VERDICT_LABEL[verdict]}
     </span>
+  );
+}
+
+/**
+ * 돌파 뒤 목표 / 실패 — 건수 옆에 도달률과 귀무 도달률을 작게 붙인다 (REQ-0123).
+ * 도달률 = 목표 ÷ (목표 + 실패). 옛 스냅샷에는 귀무 값이 없어 그 부분만 빠진다.
+ */
+function AfterCell({ target, failed, nullRate }: { target: number; failed: number; nullRate: number | null | undefined }) {
+  const hasNull = typeof nullRate === "number" && Number.isFinite(nullRate);
+  return (
+    <td className="tnum whitespace-nowrap py-1.5 pl-3 text-right">
+      {target} / {failed}{" "}
+      <span className="text-xs text-dim">
+        ({ratio(target, target + failed)}
+        {hasNull ? ` · 귀무 ${pct(nullRate, 0)}` : ""})
+      </span>
+    </td>
   );
 }
 
@@ -53,14 +71,13 @@ export function SummaryCells({ s }: { s: PatternSummary }) {
           </>
         )}
       </td>
-      <td className="tnum py-1.5 text-right">
-        {s.upTarget} / {s.upFailed}
-      </td>
-      <td className="tnum py-1.5 text-right">
-        {s.downTarget} / {s.downFailed}
-      </td>
+      <AfterCell target={s.upTarget} failed={s.upFailed} nullRate={s.nullUpTarget} />
+      <AfterCell target={s.downTarget} failed={s.downFailed} nullRate={s.nullDownTarget} />
       <td className="tnum py-1.5 text-right">{signedPct(s.fwd1Median)}</td>
       <td className="tnum py-1.5 text-right text-dim">{signedPct(s.baseFwd1Median)}</td>
+      <td className="tnum py-1.5 text-right text-dim">
+        {typeof s.medianBarsToBreak === "number" ? `${num(s.medianBarsToBreak, 0)}봉` : DASH}
+      </td>
     </>
   );
 }
@@ -76,7 +93,12 @@ export function SummaryNotes() {
         모의 결판이 100건에 못 미치면 비워 둔다.
       </li>
       <li>z — 상방 비율이 귀무 기대에서 얼마나 떨어져 있는지. |z| ≥ 2 이고 결판 30건 이상일 때만 우위로 본다.</li>
-      <li>목표 — 돌파 방향으로 패턴 높이만큼 도달. 실패 — 반대 경계 너머 종가.</li>
+      <li>
+        목표 — 돌파 방향으로 패턴 높이만큼 도달. 실패 — 반대 경계 너머 종가. 괄호 안은 도달률(목표 ÷ (목표 + 실패))과,
+        섞은 봉에서 같은 탐지기가 낸 귀무 도달률이다. 돌파 뒤 따라가는 힘이 우연보다 나았는지를 보는 참고 값이고 판정에는
+        쓰지 않는다.
+      </li>
+      <li>돌파까지 — 결판 사례에서 탐지 봉부터 돌파 봉까지 걸린 봉 수의 중앙값.</li>
       <li>기준선 — 같은 시간대에서 같은 길이만큼 아무 때나 들고 있었을 때의 중앙 수익률.</li>
       <li>시간대끼리 같은 사건을 겹쳐 잡는다 — 여러 줄을 더해 하나의 표본으로 읽지 말 것.</li>
     </ul>

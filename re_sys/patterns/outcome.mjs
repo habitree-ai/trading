@@ -97,6 +97,7 @@ export function buildCases(c, tf) {
       tStart: c[s].t,
       tDetect: c[d].t,
       bars: d - s,
+      k: raw.k,
       lines: raw.lines.map((l) => ({ role: l.role, t1: c[l.i1].t, p1: r1(l.p1), t2: c[l.i2].t, p2: r1(l.p2) })),
       points: raw.points.map((p) => ({ t: c[p.i].t, p: r1(p.p), kind: p.kind, label: p.label })),
       refClose: r1(c[d].c),
@@ -140,6 +141,8 @@ function summarizeGroup(group, pattern, tf, context, c, baseCache, nullRates) {
   // 귀무 기준 — 섞은 실제 봉에서 같은 묶음이 낸 상방 비율. 모의 결판이 모자라면 기준 없음(대체하지 않는다).
   const nul = nullRates?.[pattern]?.[context];
   const nullN = nul ? nul.resolved : null;
+  // 귀무에서 돌파 뒤 목표 도달 비율 — 표시용, 판정에는 쓰지 않는다.
+  const nullTarget = (t, f) => (nul && t + f >= P.NULL_MIN_N ? t / (t + f) : null);
   const nullUp = nul && nul.resolved >= P.NULL_MIN_N ? nul.up / nul.resolved : null;
   let z = null;
   if (done.length && nullUp !== null && nullUp > 0 && nullUp < 1) {
@@ -174,6 +177,9 @@ function summarizeGroup(group, pattern, tf, context, c, baseCache, nullRates) {
     upFailed: cnt(up, "failed"),
     downTarget: cnt(down, "target"),
     downFailed: cnt(down, "failed"),
+    nullUpTarget: r4(nullTarget(nul?.upTarget, nul?.upFailed)),
+    nullDownTarget: r4(nullTarget(nul?.downTarget, nul?.downFailed)),
+    medianBarsToBreak: median(done.map((e) => e.barsToBreak)),
     fwd1Median: r4(median(f1)),
     fwd1Positive: f1.length ? r4(f1.filter((x) => x > 0).length / f1.length) : null,
     baseFwd1Median: r4(base.median),
@@ -185,7 +191,7 @@ function summarizeGroup(group, pattern, tf, context, c, baseCache, nullRates) {
 
 /**
  * 패턴 × 맥락(3) + 전체 줄. 사례가 0 이어도 줄은 낸다.
- * @param nullRates 그 시간대의 귀무 집계 { [pattern]: { [context]: { resolved, up } } } — 없으면 z·판정을 내지 않는다.
+ * @param nullRates 그 시간대의 귀무 집계 { [pattern]: { [context]: { resolved, up, upTarget, upFailed, downTarget, downFailed } } } — 없으면 z·판정을 내지 않는다.
  */
 export function summarize(cases, c, tf, nullRates) {
   const out = [];

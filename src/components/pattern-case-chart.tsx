@@ -20,29 +20,52 @@ function isCandle(row: unknown): row is Candle {
   return Array.isArray(row) && row.length >= 5 && row.slice(0, 5).every((v) => typeof v === "number" && Number.isFinite(v));
 }
 
+/** 시각 오름차순·중복 없음을 보장한다 — lightweight-charts 는 어긋난 순서에 예외를 던진다. */
+function tidy(rows: Candle[]): Candle[] {
+  const sorted = [...rows].sort((a, b) => a[0] - b[0]);
+  return sorted.filter((r, i) => i === 0 || r[0] !== sorted[i - 1][0]);
+}
+
 /*
- * 시간대당 한 번만 받는다. 사례를 여닫을 때마다 수 MB 를 다시 받지 않게 Promise 째로 들고 있는다.
+ * 파일당 한 번만 받는다. 사례를 여닫을 때마다 수 MB 를 다시 받지 않게 Promise 째로 들고 있는다.
  * 실패한 Promise 는 지운다 — 남겨 두면 파일이 올라온 뒤에도 새로고침 전까지 계속 실패로 남는다.
  */
-const CANDLE_CACHE = new Map<PatternTf, Promise<Candle[]>>();
+const FILE_CACHE = new Map<string, Promise<Candle[]>>();
 
-function loadCandles(tf: PatternTf): Promise<Candle[]> {
-  const cached = CANDLE_CACHE.get(tf);
+/** `name` = "1D" · "4H" · "1H-2024" → public/patterns/candles-{name}.json */
+function loadFile(name: string): Promise<Candle[]> {
+  const cached = FILE_CACHE.get(name);
   if (cached) return cached;
-  const promise = fetch(`/patterns/candles-${tf}.json`)
+  const promise = fetch(`/patterns/candles-${name}.json`)
     .then((res) => {
-      if (!res.ok) throw new Error(`candles-${tf} ${res.status}`);
+      if (!res.ok) throw new Error(`candles-${name} ${res.status}`);
       return res.json() as Promise<unknown>;
     })
     .then((body) => {
-      if (!Array.isArray(body)) throw new Error(`candles-${tf} 형식`);
-      // 시각 오름차순·중복 없음을 여기서 보장한다 — lightweight-charts 는 어긋난 순서에 예외를 던진다.
-      const rows = body.filter(isCandle).sort((a, b) => a[0] - b[0]);
-      return rows.filter((r, i) => i === 0 || r[0] !== rows[i - 1][0]);
+      if (!Array.isArray(body)) throw new Error(`candles-${name} 형식`);
+      return tidy(body.filter(isCandle));
     });
-  promise.catch(() => CANDLE_CACHE.delete(tf));
-  CANDLE_CACHE.set(tf, promise);
+  promise.catch(() => FILE_CACHE.delete(name));
+  FILE_CACHE.set(name, promise);
   return promise;
+}
+
+const HOUR_MS = 3_600_000;
+
+/**
+ * 사례 하나를 그리는 데 필요한 캔들.
+ *
+ * 일봉·4시간은 파일 하나다. 1시간은 UTC 연도별 파일이라, 여유 구간까지 포함한 시간 범위에 걸친 연도를
+ * 전부 받아 이어 붙인다 — 연초·연말의 사례는 여유 구간이 연도 경계를 넘는다. 없는 연도(404)는 건너뛰고,
+ * 하나도 못 받으면 빈 배열(「캔들 파일 없음」 안내)이다.
+ */
+function loadCandles(tf: PatternTf, fromMs: number, toMs: number, padBefore: number, padAfter: number): Promise<Candle[]> {
+  if (tf !== "1H") return loadFile(tf);
+  const firstYear = new Date(fromMs - padBefore * HOUR_MS).getUTCFullYear();
+  const lastYear = new Date(toMs + padAfter * HOUR_MS).getUTCFullYear();
+  const years: number[] = [];
+  for (let y = firstYear; y <= lastYear; y++) years.push(y);
+  return Promise.all(years.map((y) => loadFile(`1H-${y}`).catch((): Candle[] => []))).then((parts) => tidy(parts.flat()));
 }
 
 /** 시각(초)에 가장 가까운 봉의 자리 — 이진 탐색. candles 는 비어 있지 않아야 한다. */
@@ -100,7 +123,15 @@ export function PatternCaseChart({ c, height = 380 }: { c: PatternCase; height?:
     let cancelled = false;
     let dispose: (() => void) | null = null;
 
-    loadCandles(c.tf)
+    const sec = (ms: number) => ms / 1000;
+    // 패턴의 왼쪽 끝 — 깃대처럼 tStart 보다 앞에서 시작하는 선·점도 화면에 들어와야 한다.
+    const leftMs = Math.min(c.tStart, ...c.lines.map((l) => Math.min(l.t1, l.t2)), ...c.points.map((p) => p.t));
+    const endMs = c.tBreak ?? c.tDetect;
+    // 여유 — 패턴 길이에 비례. 뒤쪽은 돌파 뒤 경로(목표·실패)가 보이게 패턴 길이만큼 둔다.
+    const padBefore = Math.max(MIN_PAD, Math.ceil(c.bars * 0.5));
+    const padAfter = Math.max(MIN_PAD, c.bars);
+
+    loadCandles(c.tf, leftMs, endMs, padBefore, padAfter)
       .then((all) => {
         if (cancelled) return;
         if (all.length === 0) {
@@ -108,10 +139,6 @@ export function PatternCaseChart({ c, height = 380 }: { c: PatternCase; height?:
           return;
         }
 
-        const sec = (ms: number) => ms / 1000;
-        // 패턴의 왼쪽 끝 — 깃대처럼 tStart 보다 앞에서 시작하는 선·점도 화면에 들어와야 한다.
-        const leftMs = Math.min(c.tStart, ...c.lines.map((l) => Math.min(l.t1, l.t2)), ...c.points.map((p) => p.t));
-        const endMs = c.tBreak ?? c.tDetect;
         const first = all[0][0];
         const last = all[all.length - 1][0];
         if (sec(endMs) < first || sec(leftMs) > last) {
@@ -119,9 +146,6 @@ export function PatternCaseChart({ c, height = 380 }: { c: PatternCase; height?:
           return;
         }
 
-        // 여유 — 패턴 길이에 비례. 뒤쪽은 돌파 뒤 경로(목표·실패)가 보이게 패턴 길이만큼 둔다.
-        const padBefore = Math.max(MIN_PAD, Math.ceil(c.bars * 0.5));
-        const padAfter = Math.max(MIN_PAD, c.bars);
         const from = Math.max(0, nearestIndex(all, sec(leftMs)) - padBefore);
         const to = Math.min(all.length - 1, nearestIndex(all, sec(endMs)) + padAfter);
         const candles = all.slice(from, to + 1);

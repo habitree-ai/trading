@@ -72,7 +72,8 @@ export default function PatternsHubPage() {
         <section className="rounded-xl border border-border bg-surface p-4 text-sm">
           <strong>아직 스냅샷이 없습니다.</strong>{" "}
           <span className="text-dim">
-            패턴 엔진(<code>node re_sys/patterns/run.mjs</code>)을 돌리고 배포하면 집계와 사례가 채워진다. 아래 도식과
+            패턴 엔진(<code>node re_sys/fetch.mjs → node re_sys/patterns/null.mjs → node re_sys/patterns/run.mjs</code>)을
+            돌리고 배포하면 집계와 사례가 채워진다. 아래 도식과
             설명은 지금도 볼 수 있다.
           </span>
         </section>
@@ -86,13 +87,15 @@ export default function PatternsHubPage() {
           시계열에서 같은 탐지기가 낸 <strong>귀무 기대</strong>와 견주고, 수익률은
           같은 길이만큼 아무 때나 들고 있었을 때의 <strong>기준선</strong>과 견준다. 판정은 결과를 보기 전에 고정한
           규칙이다: 결판 30건 미만이면 「표본 부족」, 30건 이상이고 상방 비율이 귀무 기대에서 |z| ≥ 2 만큼 벗어났을
-          때만 「우위」, 그 밖은 「우위 확인 안 됨」.
+          때만 「우위」, 그 밖은 「우위 확인 안 됨」. 사례를 늘리려고 문턱을 낮추지 않고 탐지 범위를 넓혔다 — 시간대마다
+          구조 크기 세 가지(전환점 민감도 K)를 보고, 삼각·쐐기·박스는 전환점 4~7개짜리까지 잡는다. 넓혀서 생기는
+          치우침은 귀무에도 똑같이 들어가므로 판정은 공정하다.
         </p>
       </section>
 
       <section className="rounded-xl border border-border bg-surface p-4">
         <h2 className="text-sm font-medium">
-          지금 진행 중 <span className="text-dim">{openItems.length}건 · 일봉·4시간 · 「차트」를 누르면 펼쳐진다</span>
+          지금 진행 중 <span className="text-dim">{openItems.length}건 · 일봉·4시간·1시간 · 「차트」를 누르면 펼쳐진다</span>
         </h2>
         <div className="mt-3">
           {openItems.length > 0 ? (
@@ -142,6 +145,12 @@ export default function PatternsHubPage() {
                 ) : (
                   <p className="mt-auto text-xs text-dim">4시간 집계 없음</p>
                 )}
+                <p className="tnum mt-3 border-t border-border/60 pt-2 text-xs text-dim">
+                  사례{" "}
+                  {PATTERN_TFS.map((tf) => `${PATTERN_TF_LABEL[tf]} ${SUMMARY.get(summaryKey(key, tf, "all"))?.total ?? 0}`).join(
+                    " · ",
+                  )}
+                </p>
               </Link>
             );
           })}
@@ -166,7 +175,7 @@ export default function PatternsHubPage() {
         {DATA.summaries.length > 0 ? (
           <>
             <div className="scroll-x mt-3">
-              <table className="w-full min-w-[72rem] text-sm">
+              <table className="w-full min-w-[88rem] text-sm">
                 <thead>
                   <tr className="border-b border-border text-xs text-dim">
                     <th className="py-1 text-left font-medium">패턴</th>
