@@ -118,7 +118,7 @@ export async function MerTab({ book, scope, sim }: { book: Book; scope?: string;
     legRows.flatMap((r) => (r.result ? [{ leg: r.leg, result: r.result }] : [])),
   ).map((p) => {
     const t = tradeById.get(p.tradeId);
-    return { t: p.t, seq: t?.seq ?? 0, symbol: t?.symbol ?? "", r: p.r, cum: p.cum, roll20: null, roll50: null };
+    return { t: p.t, id: p.tradeId, seq: t?.seq ?? 0, symbol: t?.symbol ?? "", r: p.r, cum: p.cum, roll20: null, roll50: null };
   });
 
   return (

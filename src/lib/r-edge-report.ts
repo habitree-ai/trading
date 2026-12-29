@@ -27,6 +27,8 @@ export interface RItem {
 export interface RPoint {
   /** 청산 시각(ms) */
   t: number;
+  /** 거래 id — 북이 섞이면 seq 가 겹친다 */
+  id: string;
   seq: number;
   symbol: string;
   r: number;
@@ -109,6 +111,7 @@ export function buildREdgeReport(items: readonly RItem[]): REdgeReport {
     unmeasured: { count: unmeasuredCount, net: unmeasuredNet, byReason },
     points: measured.map((i, k) => ({
       t: Date.parse(i.trade.exit_at as string),
+      id: i.trade.id,
       seq: i.trade.seq,
       symbol: i.trade.symbol,
       r: rs[k],
