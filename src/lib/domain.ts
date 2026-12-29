@@ -668,19 +668,6 @@ export interface JournalNote {
   updated_at: string;
 }
 
-/**
- * 무포지션 — 내가 눌러서 시작한 "포지션 없음" 구간(REQ-0087).
- *
- * 끝은 없다. 시작 뒤 처음 들어온 거래의 진입 시각이 끝이고, 볼 때마다 거래에서 계산한다(`lib/flat`).
- */
-export interface FlatSession {
-  id: string;
-  book_id: string;
-  user_id: string;
-  started_at: string;
-  created_at: string;
-}
-
 export const CAPTURE_KIND_LABEL: Record<CaptureKind, string> = {
   position: '포지션 종료',
   chart: '차트(진입 근거)',

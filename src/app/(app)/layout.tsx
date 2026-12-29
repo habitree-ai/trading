@@ -1,4 +1,4 @@
-import { AppNav, AreaTabs, ScreenTabs } from "@/app/(app)/app-nav";
+import { AppNav, AreaTabs, GroupTabs, ScreenTabs } from "@/app/(app)/app-nav";
 import { BookSwitcher } from "@/app/(app)/book-switcher";
 import { ThemeToggle } from "@/app/(app)/theme-toggle";
 import { signOut } from "@/app/login/actions";
@@ -47,7 +47,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
       <div className="flex flex-1 flex-col md:flex-row">
         <AppNav />
-        <main className="min-w-0 flex-1 px-4 py-6 md:px-6">{children}</main>
+        <main className="min-w-0 flex-1 px-4 py-6 md:px-6">
+          <GroupTabs />
+          {children}
+        </main>
       </div>
     </div>
   );

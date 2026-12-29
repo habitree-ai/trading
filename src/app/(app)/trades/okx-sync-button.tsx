@@ -9,7 +9,7 @@ import { runOkxSync, type SyncState } from "@/app/(app)/trades/actions";
 const SECONDARY = "rounded-lg border border-border px-3 py-2 text-sm text-dim hover:text-text";
 
 /**
- * `auto` 면 화면이 뜰 때 한 번 스스로 받아 온다 — 무포지션 화면(REQ-0087)이 쓴다. 그 화면의 종결은
+ * `auto` 면 화면이 뜰 때 한 번 스스로 받아 온다 — 현재 포지션 화면이 쓴다. 무포지션 화면(REQ-0087, REQ-0121 에서 삭제)에서 시작했다 — 그 화면의 종결은
  * 새 진입이 동기화돼야 잡히는데, 버튼을 눌러야만 한다면 "저절로 끝난다"가 성립하지 않는다.
  */
 export function OkxSyncButton({ auto = false }: { auto?: boolean }) {

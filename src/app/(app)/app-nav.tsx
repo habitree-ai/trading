@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { AREAS, UTILITY_LINKS, areaOf, isLinkActive, type Area } from "@/lib/nav";
+import { AREAS, UTILITY_LINKS, areaOf, isLinkActive, isTabActive, tabsOf, type Area } from "@/lib/nav";
 
 /** 영역 색 — 토큰 이름을 클래스로 조립하면 Tailwind가 못 찾는다. 표로 박아 둔다. */
 const TONE: Record<Area["tone"], { text: string; border: string; bg: string; dot: string }> = {
@@ -171,5 +171,39 @@ export function AppNav() {
         </div>
       </nav>
     </div>
+  );
+}
+
+/**
+ * 묶인 화면의 탭 줄 — 본문 맨 위 (REQ-0121).
+ *
+ * 사이드바에는 묶음이 한 줄로만 보인다. 그 안의 화면은 여기서 오간다. 묶이지 않은 화면에서는
+ * 아무것도 그리지 않는다.
+ */
+export function GroupTabs() {
+  const { pathname, area, tone } = useArea();
+  const tabs = tabsOf(pathname, area);
+  if (!tabs) return null;
+
+  return (
+    <nav aria-label="묶인 화면" className="scroll-x mb-4 flex gap-1 border-b border-border">
+      {tabs.map((tab) => {
+        const active = isTabActive(pathname, tab.href);
+        return (
+          <Link
+            key={tab.href}
+            href={tab.href}
+            aria-current={active ? "page" : undefined}
+            title={tab.hint}
+            className={`flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm whitespace-nowrap transition-colors ${
+              active ? `${tone.border} font-medium text-text` : "border-transparent text-dim hover:text-text"
+            }`}
+          >
+            <span aria-hidden>{tab.icon}</span>
+            {tab.label}
+          </Link>
+        );
+      })}
+    </nav>
   );
 }
