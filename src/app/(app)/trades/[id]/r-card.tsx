@@ -1,7 +1,7 @@
 import type { StopSource } from "@/lib/domain";
 import { DASH, num, pnlClass, price, signed } from "@/lib/format";
 import { Stop0Form } from "@/app/(app)/trades/[id]/stop0-form";
-import { R_UNMEASURED_LABEL, type TradeR } from "@/lib/r-multiple";
+import { R_UNMEASURED_LABEL, RISK_BASIS_LABEL, type TradeR } from "@/lib/r-multiple";
 
 const SOURCE_LABEL: Record<StopSource, string> = {
   plan: "계획 손절",
@@ -14,16 +14,27 @@ const SOURCE_LABEL: Record<StopSource, string> = {
  *
  * R 배수 = 가격R − 비용R. 같은 손익이라도 최초 위험이 크면 R 배수가 작다 — 계좌 기준으로는
  * 기준R 손익(= 순손익 ÷ 진입 때 기준 R)을 본다.
+ *
+ * 손절 스냅샷이 있는 거래는 위험이 「보유 중 최대 위험」이다(REQ-0131) — 그때의 평단·수량·손절을 함께 보인다.
  */
 export function RCard({ tradeId, r, rBase }: { tradeId: string; r: TradeR; rBase: number | null }) {
+  const byPath = r.riskBasis === "path";
   const rows: { label: string; value: string; tone?: string; hint?: string }[] = [
     {
       label: "최초 손절",
       value: price(r.stop0),
       hint: r.stop0Source ? SOURCE_LABEL[r.stop0Source] : undefined,
     },
-    { label: "평균 진입가 · 진입 수량", value: r.entry0 === null ? DASH : `${price(r.entry0)} · ${num(r.qty0, 4)}` },
-    { label: "최초 위험", value: r.initialRisk === null ? DASH : `${num(r.initialRisk)} USDT` },
+    {
+      label: byPath ? "위험 최대 때 평단 · 수량" : "평균 진입가 · 진입 수량",
+      value: r.entry0 === null ? DASH : `${price(r.entry0)} · ${num(r.qty0, 4)}`,
+      hint: byPath ? `그때 손절 ${price(r.riskStop)}` : undefined,
+    },
+    {
+      label: byPath ? "최대 위험" : "최초 위험",
+      value: r.initialRisk === null ? DASH : `${num(r.initialRisk)} USDT`,
+      hint: r.riskBasis ? RISK_BASIS_LABEL[r.riskBasis] : undefined,
+    },
     {
       label: "위험 배수",
       value: r.riskMultiple === null ? DASH : `${num(r.riskMultiple, 2)}×`,

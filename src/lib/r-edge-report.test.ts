@@ -23,6 +23,8 @@ function item(seq: number, r: Partial<TradeR>, net = 0): RItem {
       qty0: 1,
       stop0: 99,
       stop0Source: 'plan',
+      riskStop: 99,
+      riskBasis: 'entry',
       initialRisk: 1,
       riskMultiple: null,
       rMultiple: 0,

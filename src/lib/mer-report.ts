@@ -19,7 +19,7 @@ import {
 } from '@/lib/mer';
 import { BARS, type Bar } from '@/lib/okx';
 import { mergeFills } from '@/lib/position-r';
-import { stopDistance, tradeR, type RTrade } from '@/lib/r-multiple';
+import { stopDistance, tradeR, type RPath, type RTrade } from '@/lib/r-multiple';
 
 type Maybe = number | null;
 
@@ -187,6 +187,8 @@ export function buildMerReport(
   trades: readonly MerReportTrade[],
   hits: readonly MerZoneHit[],
   openGroupsByTrade: Readonly<Record<string, number>>,
+  /** 거래별 경로 — 있으면 거래 R 분모가 보유 중 최대 위험(REQ-0131). 다른 화면의 엣지와 같은 값이 되게 넘긴다 */
+  paths: Readonly<Record<string, RPath>> = {},
 ): MerReport {
   const byId = new Map(trades.map((t) => [t.id, t]));
   const byZone: Partial<Record<ZoneR, number[]>> = {};
@@ -227,7 +229,7 @@ export function buildMerReport(
 
   const tradeRs = new Map<string, number>();
   for (const t of sample) {
-    const r = tradeR(t);
+    const r = tradeR(t, [], paths[t.id]);
     if (r.measurable && r.rMultiple !== null && Number.isFinite(r.rMultiple)) tradeRs.set(t.id, r.rMultiple);
   }
   const mer0 = edgeStats([...tradeRs.values()]).edge;

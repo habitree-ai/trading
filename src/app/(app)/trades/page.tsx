@@ -11,6 +11,7 @@ import {
   getLastSync,
   listCashFlows,
   listFillsByTrade,
+  listRPaths,
   listTrades,
 } from "@/lib/queries";
 import { tradeR } from "@/lib/r-multiple";
@@ -28,11 +29,15 @@ export default async function TradesPage() {
     book.exchange_account_id ? getLastSync(book.id) : null,
   ]);
   // 들고 있는 거래의 체결만 읽는다 — 부분청산이 얼마나 됐는지는 체결에만 있다.
-  const openFills = await listFillsByTrade(trades.filter(isOpenTrade).map((t) => t.id));
+  // 경로(체결 + 손절 스냅샷)는 스냅샷이 있는 거래만 — R 분모를 보유 중 최대 위험으로 잰다(REQ-0131).
+  const [openFills, paths] = await Promise.all([
+    listFillsByTrade(trades.filter(isOpenTrade).map((t) => t.id)),
+    listRPaths(trades.map((t) => t.id)),
+  ]);
   // 표의 `자금` 칸이 대시보드와 같은 값을 가리키도록 이체를 함께 넘긴다.
   const derived = deriveTrades(book, trades, flows);
-  // R 의 진입 수량 — 청산 거래는 거래 행, 보유 중은 위에서 읽은 체결(남은 물량이 아니라 원래 크기).
-  const rs = Object.fromEntries(trades.map((t) => [t.id, tradeR(t, openFills[t.id] ?? [])]));
+  // 경로가 없는 거래의 진입 수량 — 청산 거래는 거래 행, 보유 중은 위에서 읽은 체결(남은 물량이 아니라 원래 크기).
+  const rs = Object.fromEntries(trades.map((t) => [t.id, tradeR(t, openFills[t.id] ?? [], paths[t.id])]));
 
   return (
     <div className="space-y-5">

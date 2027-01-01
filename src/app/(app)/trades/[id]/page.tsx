@@ -6,7 +6,7 @@ import { RCard } from "@/app/(app)/trades/[id]/r-card";
 import { TradeForm } from "@/app/(app)/trades/trade-form";
 import { summarizeExits } from "@/lib/exit-plan";
 import { isOpenTrade } from "@/lib/metrics";
-import { getTrade, listFieldSuggestions, listFills, listRBaseHistory, listTradeLegs } from "@/lib/queries";
+import { getTrade, listFieldSuggestions, listFills, listRBaseHistory, listRPaths, listTradeLegs } from "@/lib/queries";
 import { tradeR } from "@/lib/r-multiple";
 
 /**
@@ -22,11 +22,12 @@ export default async function EditTradePage({ params }: { params: Promise<{ id: 
   const trade = await getTrade(id);
   if (!trade) notFound();
 
-  const [fills, suggestions, legs, rHistory] = await Promise.all([
+  const [fills, suggestions, legs, rHistory, paths] = await Promise.all([
     listFills(trade.id),
     listFieldSuggestions(trade.book_id),
     listTradeLegs(trade.id),
     listRBaseHistory(),
+    listRPaths([trade.id]),
   ]);
   const exits = summarizeExits(trade, fills, isOpenTrade(trade));
 
@@ -42,7 +43,7 @@ export default async function EditTradePage({ params }: { params: Promise<{ id: 
 
       <ExitPlanCard trade={trade} summary={exits} />
 
-      <RCard tradeId={trade.id} r={tradeR(trade, fills)} rBase={trade.r_base_at_entry} />
+      <RCard tradeId={trade.id} r={tradeR(trade, fills, paths[trade.id])} rBase={trade.r_base_at_entry} />
 
       <LegsCard trade={trade} legs={legs} fills={fills} feeRateNow={rHistory[0]?.fee_rate ?? null} />
     </div>

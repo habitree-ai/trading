@@ -21,7 +21,7 @@ import { summarizeExits } from "@/lib/exit-plan";
 import { DASH, dateTime, price as fmtPrice, num, pct, pnlClass, signed, signedPct } from "@/lib/format";
 import { describeImpulse, impulseTone, type Impulse } from "@/lib/impulse";
 import type { TradeDerived } from "@/lib/metrics";
-import { R_UNMEASURED_LABEL, type TradeR } from "@/lib/r-multiple";
+import { R_UNMEASURED_LABEL, RISK_BASIS_LABEL, type TradeR } from "@/lib/r-multiple";
 
 type ResultFilter = TradeResult | "all";
 /** 정렬 — 시간순이 기본, R 배수·위험 배수는 큰 것부터(REQ-0089) */
@@ -34,12 +34,12 @@ const RISK_WARN = 2;
 
 /** 짧게 줄인 머리글의 풀이 */
 const COLUMN_TITLE: Record<string, string> = {
-  R: "R 배수 — 순손익 ÷ 최초 위험(최초 손절폭 × 진입 수량). * 는 추정 손절로 잰 값",
+  R: "R 배수 — 순손익 ÷ 위험. 위험은 보유 중 가장 컸던 남은 위험(손절 스냅샷이 있는 거래), 스냅샷이 없으면 최초 손절폭 × 전체 진입 수량. * 는 추정 손절로 잰 값",
   "투입 · Lv": "투입(명목가) · 레버리지",
   진입: "진입 가격 · 시각 · 직전 청산 뒤 간격 · 뇌동매매지수",
   청산: "청산 가격 · 시각",
   "자금 · MDD": "청산 뒤 자금 · 고점 대비 낙폭",
-  "위험×": "위험 배수 — 최초 위험(예상 왕복 수수료 포함) ÷ 진입 때 기준 R",
+  "위험×": "위험 배수 — 위험(예상 왕복 수수료 포함) ÷ 진입 때 기준 R",
 };
 
 /** 닫힌 거래의 체결은 목록이 읽지 않는다(북 전량 부담) — 실적은 청산가 한 점으로 되짚는다. */
@@ -627,6 +627,11 @@ function RCells({ r }: { r: TradeR | undefined }) {
       </span>
     ) : null;
   const m = r?.riskMultiple ?? null;
+  // 어느 식으로 잰 위험인지 — 스냅샷이 없는 옛 거래는 옛 식이라 같은 열에 두 기준이 섞인다(REQ-0131).
+  const basis =
+    r !== undefined && r.riskBasis !== null && r.initialRisk !== null
+      ? `위험 ${num(r.initialRisk, 2)} USDT — ${RISK_BASIS_LABEL[r.riskBasis]}`
+      : undefined;
   let rCell;
   if (r !== undefined && r.closed && r.reason !== null) {
     rCell = (
@@ -636,7 +641,7 @@ function RCells({ r }: { r: TradeR | undefined }) {
     );
   } else if (r !== undefined && r.rMultiple !== null) {
     rCell = (
-      <span className={`tnum font-medium ${pnlClass(r.rMultiple)}`}>
+      <span title={basis} className={`tnum font-medium ${pnlClass(r.rMultiple)}`}>
         {signed(r.rMultiple, 2)}R{mark}
       </span>
     );
@@ -648,7 +653,7 @@ function RCells({ r }: { r: TradeR | undefined }) {
       <td className="px-2 py-1.5 whitespace-nowrap">{rCell}</td>
       <td
         className={`tnum px-2 py-1.5 whitespace-nowrap ${m !== null && m > RISK_WARN ? "text-beta" : "text-dim"}`}
-        title="기준 R 의 몇 배를 걸었나 — 최초 위험(예상 왕복 수수료 포함) ÷ 진입 때 기준 R"
+        title={`기준 R 의 몇 배를 걸었나 — 위험(예상 왕복 수수료 포함) ÷ 진입 때 기준 R${basis ? ` · ${basis}` : ""}`}
       >
         {m === null ? DASH : `${num(m, m >= 10 ? 0 : 1)}×`}
         {m !== null ? mark : null}

@@ -9,7 +9,7 @@ import { DASH, dateTime, num, pct, pnlClass, signed } from "@/lib/format";
 import { LEG_UNMEASURED_LABEL, legPoints, legResult, parseChecklist, parseLegSignals, type LegResult } from "@/lib/legs";
 import type { MerZoneRow } from "@/lib/mer";
 import { buildMerReport, merCandidate, merSimEntry, openGroupCount } from "@/lib/mer-report";
-import { listBooks, listLegsByUser, listRBaseHistory, listTrades, listZoneHits, requireUser } from "@/lib/queries";
+import { listBooks, listLegsByUser, listRBaseHistory, listRPaths, listTrades, listZoneHits, requireUser } from "@/lib/queries";
 import type { RPoint } from "@/lib/r-edge-report";
 
 const rText = (v: number | null) => (v === null ? DASH : `${signed(v, 2)}R`);
@@ -93,7 +93,7 @@ export async function MerTab({ book, scope, sim }: { book: Book; scope?: string;
   const openGroups: Record<string, number> = {};
   for (const id of sampleIds) openGroups[id] = openGroupCount(fills[id] ?? []);
 
-  const report = buildMerReport(scoped, hits, openGroups);
+  const report = buildMerReport(scoped, hits, openGroups, await listRPaths(sampleIds));
   const SELECT = "rounded-lg border border-border bg-surface px-2 py-1 text-xs";
   const barMix = Object.entries(report.bars)
     .sort((a, b) => b[1] - a[1])

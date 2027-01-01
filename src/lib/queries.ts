@@ -26,6 +26,7 @@ import {
   type TradePrincipleCheck,
 } from "@/lib/domain";
 import { parseBasis } from "@/lib/journal-basis";
+import type { RPath } from "@/lib/r-multiple";
 import { createClient } from "@/lib/supabase/server";
 
 /** 어떤 북을 보고 있는지는 쿠키로 기억한다 — URL을 오염시키지 않기 위해. */
@@ -257,6 +258,57 @@ export async function listFillsByTrade(
   const out: Record<string, TradeFill[]> = {};
   for (const fill of data) (out[fill.trade_id] ??= []).push(fill);
   return out;
+}
+
+/**
+ * 거래별 경로(체결 전부 + 동기화 스냅샷) — R 분모를 보유 중 최대 위험으로 재는 재료(REQ-0131).
+ *
+ * **스냅샷이 있는 거래만** 돌려준다 — 체결은 그 거래들 것만 읽는다(북 전량을 싣지 않는 결정 c68dc4b 유지).
+ * id 는 100개씩 끊고(주소 길이), 결과는 1,000행씩 넘긴다(Supabase 는 한 번에 1,000행까지만 준다).
+ */
+export async function listRPaths(tradeIds: readonly string[]): Promise<Record<string, RPath>> {
+  if (tradeIds.length === 0) return {};
+  const { supabase } = await requireUser();
+  const CHUNK = 100;
+  const PAGE = 1000;
+  const chunks: string[][] = [];
+  for (let i = 0; i < tradeIds.length; i += CHUNK) chunks.push(tradeIds.slice(i, i + CHUNK));
+
+  const snapshots: Record<string, RPath["snapshots"][number][]> = {};
+  for (const ids of chunks) {
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabase
+        .from("position_snapshots")
+        .select("trade_id, at, qty, avg_px, stop_px")
+        .in("trade_id", ids)
+        .order("at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, from + PAGE - 1);
+      if (error) throw new Error(error.message);
+      for (const s of data) (snapshots[s.trade_id] ??= []).push(s);
+      if (data.length < PAGE) break;
+    }
+  }
+
+  const withSnaps = Object.keys(snapshots);
+  const fills: Record<string, RPath["fills"][number][]> = {};
+  for (let i = 0; i < withSnaps.length; i += CHUNK) {
+    const ids = withSnaps.slice(i, i + CHUNK);
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabase
+        .from("trade_fills")
+        .select("trade_id, role, filled_at, price, amount")
+        .in("trade_id", ids)
+        .order("filled_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, from + PAGE - 1);
+      if (error) throw new Error(error.message);
+      for (const f of data) (fills[f.trade_id] ??= []).push(f);
+      if (data.length < PAGE) break;
+    }
+  }
+
+  return Object.fromEntries(withSnaps.map((id) => [id, { fills: fills[id] ?? [], snapshots: snapshots[id] }]));
 }
 
 /**

@@ -86,6 +86,12 @@ export interface FlowInput {
   snapshots: readonly FlowSnapshot[];
   /** 「현재」 열 — 보유 중일 때만. 가격이 없으면 미실현을 비운다 */
   now?: { atMs: number; price: Maybe; qty: number; avgPx: number; stopPx: Maybe } | null;
+  /**
+   * 추가 체결 바로 다음 이벤트가 스냅샷이고 수량이 추가 뒤와 같으면, 그 스냅샷의 손절을 추가 순간의 손절로 본다.
+   * 주문에 붙인 손절은 다음 동기화에서야 보인다 — 그대로 두면 추가 단계가 옛 손절로 재어져 그 사이 위험이 부푼다.
+   * 거래의 R 분모(보유 중 최대 위험)를 잴 때만 켠다(REQ-0131). 화면의 단계 표시는 끈 채 그대로다.
+   */
+  addStopFromNextSnapshot?: boolean;
 }
 
 export interface Flow {
@@ -175,7 +181,7 @@ export function buildFlow(input: FlowInput): Flow {
     ...input.snapshots.map((s) => ({ atMs: s.atMs, order: 1, snap: s })),
   ].sort((a, b) => a.atMs - b.atMs || a.order - b.order);
 
-  for (const ev of events) {
+  for (const [i, ev] of events.entries()) {
     if (ev.fill) {
       const f = ev.fill;
       feeUsd += f.feeUsd ?? 0;
@@ -183,7 +189,10 @@ export function buildFlow(input: FlowInput): Flow {
         const first = qty <= EPS;
         avg = first ? f.price : (avg * qty + f.price * f.qty) / (qty + f.qty);
         qty += f.qty;
-        push(first && stages.length === 0 ? 'entry' : 'add', f.atMs, f.price);
+        const entry = first && stages.length === 0;
+        const next = events[i + 1]?.snap;
+        if (input.addStopFromNextSnapshot && !entry && next && near(next.qty, qty, 1e-6)) stop = next.stopPx;
+        push(entry ? 'entry' : 'add', f.atMs, f.price);
       } else {
         const q = Math.min(f.qty, qty);
         realizedUsd += dir * (f.price - avg) * q;

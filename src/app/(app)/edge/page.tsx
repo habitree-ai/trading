@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { EmptyBook } from "@/components/empty-book";
 import { DASH, date, num, pct, pnlClass, signed } from "@/lib/format";
-import { getActiveBook, listBooks, listTrades } from "@/lib/queries";
+import { getActiveBook, listBooks, listRPaths, listTrades } from "@/lib/queries";
 import { buildREdgeReport } from "@/lib/r-edge-report";
 import { tradeR } from "@/lib/r-multiple";
 
@@ -26,10 +26,11 @@ export default async function EdgePage({ searchParams }: { searchParams: Promise
 
   const scopedBooks = all ? books : [book];
   const tradesByBook = await Promise.all(scopedBooks.map((b) => listTrades(b.id)));
-  const reportOf = (ts: (typeof tradesByBook)[number]) =>
-    buildREdgeReport(ts.map((t) => ({ trade: t, r: tradeR(t) })));
-
   const trades = tradesByBook.flat();
+  const paths = await listRPaths(trades.map((t) => t.id));
+  const reportOf = (ts: (typeof tradesByBook)[number]) =>
+    buildREdgeReport(ts.map((t) => ({ trade: t, r: tradeR(t, [], paths[t.id]) })));
+
   const { stats, unmeasured, points } = reportOf(trades);
   const bookName = new Map(books.map((b) => [b.id, b.name]));
   const bookOfTrade = new Map(trades.map((t) => [t.id, bookName.get(t.book_id) ?? DASH]));

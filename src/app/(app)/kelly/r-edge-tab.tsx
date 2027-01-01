@@ -3,7 +3,7 @@ import { StatTile } from "@/components/stat-tile";
 import { SIDE_LABEL, type Book, type Side } from "@/lib/domain";
 import { EDGE_MIN_SAMPLE, EDGE_VERDICT_LABEL, type EdgeVerdict } from "@/lib/edge";
 import { DASH, num, pct, pnlClass, signed } from "@/lib/format";
-import { listTrades } from "@/lib/queries";
+import { listRPaths, listTrades } from "@/lib/queries";
 import { buildREdgeReport } from "@/lib/r-edge-report";
 import { R_UNMEASURED_LABEL, tradeR, type RUnmeasuredReason } from "@/lib/r-multiple";
 import type { Tone } from "@/lib/verdict";
@@ -32,8 +32,9 @@ const rText = (v: number | null) => (v === null ? DASH : `${signed(v, 2)}R`);
  * 금액 기준 승률(대시보드)과 숫자가 다를 수 있는 이유다(본전·수수료로 진 거래가 여기선 패).
  */
 export async function REdgeTab({ book, filters }: { book: Book; filters: REdgeFilters }) {
-  // 엣지는 청산 거래만 — 진입 수량은 거래 행에서 나오므로 체결은 읽지 않는다.
+  // 엣지는 청산 거래만 — 진입 수량은 거래 행에서 나온다. 손절 스냅샷이 있는 거래만 경로를 읽는다(REQ-0131).
   const trades = await listTrades(book.id);
+  const paths = await listRPaths(trades.map((t) => t.id));
 
   const symbols = [...new Set(trades.map((t) => t.symbol))].sort();
   const setups = [...new Set(trades.map((t) => (t.setup ?? "").trim()).filter((s) => s !== ""))].sort();
@@ -54,7 +55,7 @@ export async function REdgeTab({ book, filters }: { book: Book; filters: REdgeFi
     return true;
   });
 
-  const report = buildREdgeReport(picked.map((t) => ({ trade: t, r: tradeR(t) })));
+  const report = buildREdgeReport(picked.map((t) => ({ trade: t, r: tradeR(t, [], paths[t.id]) })));
   const { stats, interval, verdict, unmeasured } = report;
   const verdictText =
     verdict === "insufficient"

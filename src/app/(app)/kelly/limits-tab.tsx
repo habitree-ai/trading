@@ -17,7 +17,7 @@ import {
   type LimitState,
 } from "@/lib/loss-limits";
 import { isOpenTrade } from "@/lib/metrics";
-import { getLatestBalance, listBooks, listRBaseHistory, listTrades } from "@/lib/queries";
+import { getLatestBalance, listBooks, listRBaseHistory, listRPaths, listTrades } from "@/lib/queries";
 import { buildREdgeReport } from "@/lib/r-edge-report";
 import { tradeR } from "@/lib/r-multiple";
 
@@ -89,8 +89,9 @@ export async function LimitsTab({ book }: { book: Book }) {
   // R 기준 요약은 R 엣지 탭과 같은 함수 — 활성 북 + 예전 북 포함 참고.
   const others = await Promise.all(books.filter((b) => b.id !== book.id).map((b) => listTrades(b.id)));
   const allTrades = [...trades, ...others.flat()];
-  const edgeBook = buildREdgeReport(trades.map((t) => ({ trade: t, r: tradeR(t) })));
-  const edgeAll = buildREdgeReport(allTrades.map((t) => ({ trade: t, r: tradeR(t) })));
+  const paths = await listRPaths(allTrades.map((t) => t.id));
+  const edgeBook = buildREdgeReport(trades.map((t) => ({ trade: t, r: tradeR(t, [], paths[t.id]) })));
+  const edgeAll = buildREdgeReport(allTrades.map((t) => ({ trade: t, r: tradeR(t, [], paths[t.id]) })));
   const needW = (s: typeof edgeAll.stats) =>
     s.winRate !== null && s.winRate > 0 && s.avgLossR !== null ? ((1 - s.winRate) * s.avgLossR) / s.winRate : null;
 

@@ -36,6 +36,7 @@ import {
   listBalanceSnapshots,
   listCashFlows,
   listFillsByTrade,
+  listRPaths,
   listTrades,
 } from "@/lib/queries";
 import { unjustifiedTrades } from "@/lib/rationale";
@@ -184,7 +185,8 @@ export default async function DashboardPage() {
   const payoff = readPayoff(m.payoffRatio);
   const expectancy = readExpectancy(m.expectancy);
   // R 엣지 — 청산 거래만 쓰므로 체결 없이 거래 행으로 잰다(R 엣지 탭과 같은 값)
-  const rReport = buildREdgeReport(trades.map((t) => ({ trade: t, r: tradeR(t) })));
+  const paths = await listRPaths(trades.map((t) => t.id));
+  const rReport = buildREdgeReport(trades.map((t) => ({ trade: t, r: tradeR(t, [], paths[t.id]) })));
   const sample = readSample(m.closedCount);
   const drawdown = readDrawdown(m.maxDrawdownPct);
   const risk = readRisk(m.avgRiskPct);

@@ -4,7 +4,7 @@ import type { MerZoneRow } from "@/lib/mer";
 import { accelSignals, type AccelSignal } from "@/lib/mer-check";
 import { buildMerReport } from "@/lib/mer-report";
 import { deriveTrades, latestExit } from "@/lib/metrics";
-import { listBooks, listCashFlows, listLegsByUser, listTrades, listZoneHits } from "@/lib/queries";
+import { listBooks, listCashFlows, listLegsByUser, listRPaths, listTrades, listZoneHits } from "@/lib/queries";
 import { collectThreshold } from "@/lib/threshold";
 import type { ThresholdReport } from "@/lib/threshold/types";
 
@@ -26,7 +26,8 @@ async function merRows(): Promise<MerZoneRow[] | null> {
     const [books, hits] = await Promise.all([listBooks(), listZoneHits()]);
     const trades = (await Promise.all(books.map((b) => listTrades(b.id)))).flat();
     // 실제 추가 여부(진입 체결 묶음 수)는 표의 행에 안 들어간다 — 빈 맵.
-    return buildMerReport(trades, hits, {}).rows;
+    const paths = await listRPaths([...new Set(hits.map((h) => h.trade_id))]);
+    return buildMerReport(trades, hits, {}, paths).rows;
   } catch {
     return null;
   }
