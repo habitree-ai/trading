@@ -1,6 +1,6 @@
 import { StatTile } from "@/components/stat-tile";
 import { SIDE_LABEL, type Trade } from "@/lib/domain";
-import { DASH, num, pnlClass, price, signed } from "@/lib/format";
+import { DASH, num, pnlClass, price, qtyText, signed } from "@/lib/format";
 import { stopOutcome } from "@/lib/position-flow-text";
 import type { Stage } from "@/lib/position-r";
 
@@ -85,7 +85,7 @@ export function PositionCard({
   const uR = now.unrealizedR;
   const uAmt = uR === null ? null : uR * rBase;
   const cells: { k: string; v: React.ReactNode }[] = [
-    { k: "수량", v: `${num(now.qty, 0)}개` },
+    { k: "수량", v: `${qtyText(now.qty)}개` },
     { k: "평단", v: now.qty > 0 ? price(now.avgPx) : DASH },
     { k: "현재가", v: livePrice === null ? "조회 실패" : price(livePrice) },
     {

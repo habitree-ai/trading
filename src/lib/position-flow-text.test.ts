@@ -31,6 +31,12 @@ describe('단계 머리 변화 문구 (REQ-0109)', () => {
     expect(stageChange(base, st({ kind: 'add', qty: 4500 }))).toBe('+1,670개');
   });
 
+  it('소수 수량(BTC)도 0개로 뭉개지 않는다 (REQ-0130)', () => {
+    const btc = st({ qty: 0.0091, price: 51241, avgPx: 51241, stopPx: 51430 });
+    expect(stageChange(null, btc)).toBe('0.00910개 진입');
+    expect(stageChange(btc, st({ ...btc, kind: 'partial', qty: 0.0046 }))).toBe('−0.00450개');
+  });
+
   it('손절 이동은 이전 → 이후 가격', () => {
     expect(stageChange(base, st({ kind: 'stop_move', stopPx: 0.2948 }))).toBe('손절 0.29140→0.29480');
   });

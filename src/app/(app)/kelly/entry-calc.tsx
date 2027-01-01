@@ -4,17 +4,10 @@ import { useState } from "react";
 
 import type { Side } from "@/lib/domain";
 import { CALC_UNMEASURED_LABEL, entryCalc, parsePositive, type Sizing } from "@/lib/entry-calc";
-import { DASH, num, pct, price } from "@/lib/format";
+import { DASH, num, pct, price, qtyText } from "@/lib/format";
 
 const INPUT = "w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm tnum outline-none focus:border-accent";
 const LABEL = "mb-1 block text-xs text-dim";
-
-/** 코인 수량 — 크기에 맞춰 자릿수를 바꾼다(BTC 0.00909 · ONDO 1,190). */
-export function qtyText(q: number | null): string {
-  if (q === null || !Number.isFinite(q)) return DASH;
-  const abs = Math.abs(q);
-  return num(q, abs >= 100 ? 0 : abs >= 1 ? 2 : 5);
-}
 
 export interface EntryCalcProps {
   rBase: number;

@@ -9,7 +9,7 @@ import { PriceFlowHero } from "@/app/(app)/kelly/price-flow-hero";
 import { SyncAction } from "@/app/(app)/trades/okx-sync-button";
 import { StatTile } from "@/components/stat-tile";
 import { SIDE_LABEL, type Book, type Trade } from "@/lib/domain";
-import { DASH, dateTime, num, pnlClass, price, signed } from "@/lib/format";
+import { DASH, dateTime, num, pnlClass, price, qtyText, signed } from "@/lib/format";
 import { closedLimitTrades, STREAK_RULES, streakStatus } from "@/lib/loss-limits";
 import { dayKey, deriveTrades, isOpenTrade } from "@/lib/metrics";
 import { firstEntry } from "@/lib/mer-report";
@@ -368,7 +368,7 @@ function PositionFlow({ view, addCtx }: { view: PositionView; addCtx: AddContext
     { k: "1R", v: `${num(rBase, 2)} USDT${view.estimatedR ? " (추정)" : ""}`, tip: "1R = 한 번에 감수하기로 정한 손실 금액" },
     {
       k: "1E",
-      v: flow.oneE === null ? "최초 손절 없음" : `${num(flow.oneE, 2)}개`,
+      v: flow.oneE === null ? "최초 손절 없음" : `${qtyText(flow.oneE)}개`,
       tip: "1E = 최초 손절까지 1R 만 잃는 수량",
     },
     { k: "최대 CR", v: plain(flow.maxCr), tip: "보유 중 가장 컸던 남은 위험" },
@@ -416,7 +416,7 @@ function PositionFlow({ view, addCtx }: { view: PositionView; addCtx: AddContext
         {last.qty > 0 ? (
           <>
             <span className="tnum">
-              {num(last.qty, 0)}개 · 평단 {price(last.avgPx)} · 손절{" "}
+              {qtyText(last.qty)}개 · 평단 {price(last.avgPx)} · 손절{" "}
               <span className="text-loss">{last.stopPx === null ? "없음" : price(last.stopPx)}</span>
             </span>
             {outcome ? (
@@ -508,7 +508,7 @@ function PositionFlow({ view, addCtx }: { view: PositionView; addCtx: AddContext
               </td>
               {stages.map((s, i) => (
                 <td key={i} className={`px-1 py-1.5 text-center ${nowCell(s)}`}>
-                  <div className="text-text">{num(s.qty, 0)}개</div>
+                  <div className="text-text">{qtyText(s.qty)}개</div>
                   <div>{s.qty > 0 ? price(s.avgPx) : DASH}</div>
                   <div className="text-loss">{s.stopPx === null ? "손절 없음" : price(s.stopPx)}</div>
                 </td>

@@ -1,4 +1,4 @@
-import { num, price } from "@/lib/format";
+import { num, price, qtyText } from "@/lib/format";
 import type { Stage } from "@/lib/position-r";
 
 const EPS = 1e-9;
@@ -11,11 +11,11 @@ const EPS = 1e-9;
  */
 export function stageChange(prev: Stage | null, s: Stage): string | null {
   if (s.kind === "now") return null;
-  if (prev === null) return `${num(s.qty, 0)}개 진입`;
+  if (prev === null) return `${qtyText(s.qty)}개 진입`;
 
   const parts: string[] = [];
   const dq = s.qty - prev.qty;
-  if (Math.abs(dq) > EPS) parts.push(`${dq > 0 ? "+" : "−"}${num(Math.abs(dq), 0)}개`);
+  if (Math.abs(dq) > EPS) parts.push(`${dq > 0 ? "+" : "−"}${qtyText(Math.abs(dq))}개`);
 
   const stopChanged =
     (prev.stopPx === null) !== (s.stopPx === null) ||

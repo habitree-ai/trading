@@ -1,6 +1,34 @@
 import { describe, expect, it } from "vitest";
 
-import { date, dateTime, fromLocalInput, keepIfSameMinute, price, priceDecimals, toLocalInput } from "@/lib/format";
+import {
+  date,
+  dateTime,
+  fromLocalInput,
+  keepIfSameMinute,
+  price,
+  priceDecimals,
+  qtyText,
+  toLocalInput,
+} from "@/lib/format";
+
+describe("qtyText — 코인 수량은 크기에 맞춘 자릿수 (REQ-0130)", () => {
+  it("1 미만은 5자리 — BTC 0.0157개가 0개로 찍히지 않게", () => {
+    expect(qtyText(0.0157)).toBe("0.01570");
+    expect(qtyText(0.521)).toBe("0.52100");
+  });
+
+  it("1 이상 100 미만은 3자리 — ETH 는 0.001 단위로 체결된다", () => {
+    expect(qtyText(5.283)).toBe("5.283");
+  });
+
+  it("100 이상은 정수", () => {
+    expect(qtyText(2830)).toBe("2,830");
+  });
+
+  it("값이 없으면 —", () => {
+    expect(qtyText(null)).toBe("—");
+  });
+});
 
 describe("시각 포맷 — 서버/브라우저가 같은 문자열을 만들어야 한다", () => {
   it("표시 타임존(KST) 기준으로 찍는다", () => {

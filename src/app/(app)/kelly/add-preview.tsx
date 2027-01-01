@@ -3,11 +3,10 @@
 import { useState } from "react";
 
 import { AddChecklist, useTraderLevel } from "@/app/(app)/kelly/add-checklist";
-import { qtyText } from "@/app/(app)/kelly/entry-calc";
 import type { Side } from "@/lib/domain";
 import { EDGE_MIN_SAMPLE } from "@/lib/edge";
 import { parsePositive } from "@/lib/entry-calc";
-import { DASH, num, price } from "@/lib/format";
+import { DASH, num, price, qtyText } from "@/lib/format";
 import { MER_ZONES_R, zonePrice, type MerZoneRow, type ZoneR } from "@/lib/mer";
 import { evaluateAddChecklist, type AccelSignal } from "@/lib/mer-check";
 import { previewAdd, type PositionState } from "@/lib/position-r";

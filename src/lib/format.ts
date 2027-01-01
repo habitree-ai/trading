@@ -28,6 +28,16 @@ export function priceDecimals(value: number): number {
   return abs >= 100 ? 2 : abs >= 1 ? 4 : 5;
 }
 
+/**
+ * 코인 수량 — 크기에 맞춰 자릿수를 바꾼다(BTC 0.00909 · ETH 5.283 · ONDO 1,190). 정수로 자르면
+ * BTC·ETH 포지션이 「0개」「1개」로 찍힌다(REQ-0130). 1 이상은 3자리 — ETH 는 0.001 단위로 체결된다.
+ */
+export function qtyText(q: number | null | undefined): string {
+  if (q === null || q === undefined || !Number.isFinite(q)) return DASH;
+  const abs = Math.abs(q);
+  return num(q, abs >= 100 || abs < 1e-9 ? 0 : abs >= 1 ? 3 : 5);
+}
+
 /** 비율(0.375) → `37.5%` */
 export function pct(value: number | null | undefined, decimals = 1): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return DASH;
